@@ -496,12 +496,11 @@
       <div class="editor-btn-row">
         <button class="btn-primary" id="btn-paste-load">📋 Paste &amp; Load</button>
         <label class="btn-secondary" style="flex:1; cursor:pointer;" id="btn-import-file">
-          📁 Import .txt / .md / .docx
+          📁 Import .txt / .md / .docx / .json
           <input type="file" id="novel-file-input" accept=".txt,.md,.text,.docx,.json,text/plain,text/markdown,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none;" />
         </label>
       </div>
       <div class="editor-btn-row">
-        <button class="btn-secondary" style="flex:1;" id="btn-load-text">Load Text</button>
         <button class="btn-secondary" style="flex:1;" id="btn-export-json">Export JSON</button>
         <button class="btn-secondary" style="flex:1;" id="btn-clear-text">Clear</button>
         <button class="btn-secondary" style="flex:1;" id="btn-cancel-edit">Back to Reader</button>
@@ -714,7 +713,7 @@
           chapterSecFmt: (n) => `Sec ${n}`,
           toggleEdit: 'Edit / Paste', openSettings: 'Settings',
           inputPlaceholder: 'Paste novel text here...\nSmart chunking keeps sentences intact, preserves line breaks, and splits on chapters.',
-          pasteLoad: '📋 Paste & Load', importFile: '📁 Import .txt / .md / .docx',
+          pasteLoad: '📋 Paste & Load', importFile: '📁 Import .txt / .md / .docx / .json',
           loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
           noNovel: 'No novel loaded',
           emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or import a .txt / .md / .docx file from Files or Google Drive.',
@@ -774,7 +773,7 @@
           chapterSecFmt: (n) => `第 ${n} 段`,
           toggleEdit: '編輯／貼上', openSettings: '設定',
           inputPlaceholder: '請在這裡貼上小說內文…\n系統會智慧分段、避免切斷句子並保留原本換行，遇章節自動分段。',
-          pasteLoad: '📋 一鍵貼上並載入', importFile: '📁 匯入 .txt / .md / .docx',
+          pasteLoad: '📋 一鍵貼上並載入', importFile: '📁 匯入 .txt / .md / .docx / .json',
           loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
           noNovel: '尚未載入小說',
           emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或從「檔案」／Google Drive 匯入 .txt、.md、.docx 檔。',
@@ -1248,7 +1247,7 @@
         const payload = {
           type: 'easyreader_bilingual',
           version: 1,
-          title: inferBookTitle(state.rawText),
+          title: currentBookTitle || inferBookTitle(state.rawText),
           exportedAt: new Date().toISOString(),
           currentIndex: state.currentIndex,
           rawText: state.rawText,
@@ -1370,7 +1369,6 @@
         novelInput.placeholder = L.inputPlaceholder;
         $('btn-paste-load').textContent = L.pasteLoad;
         $('btn-import-file').childNodes[0].nodeValue = L.importFile + ' ';
-        $('btn-load-text').textContent = L.loadText;
         $('btn-clear-text').textContent = L.clearText;
         $('btn-cancel-edit').textContent = L.cancelEdit;
         $('btn-prev').textContent = L.prev;
@@ -2110,7 +2108,8 @@
               }
               state.currentIndex = Number.isInteger(parsed.currentIndex) ? parsed.currentIndex : 0;
               novelInput.value = parsed.rawText;
-              loadNovelFromString(parsed.rawText, false, parsed.title || file.name);
+              currentBookTitle = parsed.title || inferBookTitle(parsed.rawText, file.name);
+              loadNovelFromString(parsed.rawText, false, currentBookTitle);
               showToast(L.toastJsonLoaded(restoredCount));
               return;
             }
@@ -2150,11 +2149,6 @@
         } catch (e) {}
         if (novelInput.value.trim()) { loadNovelFromString(novelInput.value, true); showToast(L.toastLoadedInput); }
         else showToast(L.toastManualPaste);
-      });
-      $('btn-load-text').addEventListener('click', () => {
-        const L = t();
-        if (!novelInput.value.trim()) return showToast(L.toastEnterText);
-        loadNovelFromString(novelInput.value, true); showToast(L.toastLoaded);
       });
       $('btn-clear-text').addEventListener('click', () => { novelInput.value = ''; novelInput.focus(); });
 
@@ -2279,5 +2273,4 @@
     })();
   </script>
 </body>
-  
 </html>
