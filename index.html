@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="小說朗讀器" />
-  <title>長文小說語音朗讀器</title>
+  <meta name="apple-mobile-web-app-title" content="Novel Reader" />
+  <title>Novel Voice Reader</title>
   <style>
     :root {
       --bg-color: #121212;
@@ -19,21 +19,10 @@
       --highlight-bg: rgba(79, 156, 249, 0.22);
       --highlight-border: #4f9cf9;
       --border-color: #333333;
+      --pattern-color: rgba(255, 255, 255, 0.045);
       --font-size: 19px;
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-top: env(safe-area-inset-top, 0px);
-    }
-
-    body.light-mode {
-      --bg-color: #f7f5f0;
-      --surface-color: #ffffff;
-      --surface-elevated: #eceae4;
-      --text-color: #222222;
-      --text-muted: #666666;
-      --accent-color: #0066cc;
-      --highlight-bg: rgba(0, 102, 204, 0.12);
-      --highlight-border: #0066cc;
-      --border-color: #dcdad3;
     }
 
     * {
@@ -51,7 +40,28 @@
       height: 100%;
     }
 
-    /* 頂部導覽列 */
+    /* 背景圖案（純 CSS） */
+    body.pattern-none { background-image: none; }
+    body.pattern-dots {
+      background-image: radial-gradient(var(--pattern-color) 1.2px, transparent 1.2px);
+      background-size: 18px 18px;
+    }
+    body.pattern-grid {
+      background-image:
+        linear-gradient(to right, var(--pattern-color) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--pattern-color) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    body.pattern-lines {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        var(--pattern-color),
+        var(--pattern-color) 1px,
+        transparent 1px,
+        transparent 14px
+      );
+    }
+
     header {
       position: fixed;
       top: 0;
@@ -75,10 +85,7 @@
       text-overflow: ellipsis;
     }
 
-    .header-actions {
-      display: flex;
-      gap: 8px;
-    }
+    .header-actions { display: flex; gap: 8px; }
 
     .btn-small {
       background-color: var(--surface-elevated);
@@ -91,11 +98,6 @@
       cursor: pointer;
     }
 
-    .btn-small:active {
-      opacity: 0.7;
-    }
-
-    /* 主內容區 */
     main {
       padding-top: calc(64px + var(--safe-top));
       padding-bottom: calc(140px + var(--safe-bottom));
@@ -106,16 +108,8 @@
       min-height: 100vh;
     }
 
-    /* 編輯/輸入檢視 */
-    #editor-view {
-      display: none;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    #editor-view.active {
-      display: flex;
-    }
+    #editor-view { display: none; flex-direction: column; gap: 14px; }
+    #editor-view.active { display: flex; }
 
     textarea#novel-input {
       width: 100%;
@@ -131,10 +125,7 @@
       outline: none;
     }
 
-    .editor-btn-row {
-      display: flex;
-      gap: 10px;
-    }
+    .editor-btn-row { display: flex; gap: 10px; }
 
     .btn-primary {
       flex: 1;
@@ -158,16 +149,8 @@
       cursor: pointer;
     }
 
-    /* 閱讀檢視 */
-    #reader-view {
-      display: none;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    #reader-view.active {
-      display: flex;
-    }
+    #reader-view { display: none; flex-direction: column; gap: 10px; }
+    #reader-view.active { display: flex; }
 
     .progress-info {
       font-size: 13px;
@@ -200,7 +183,6 @@
       line-height: 1.6;
     }
 
-    /* 底部設定面板 (Modal Drawer) */
     #settings-overlay {
       display: none;
       position: fixed;
@@ -211,9 +193,7 @@
       justify-content: center;
     }
 
-    #settings-overlay.open {
-      display: flex;
-    }
+    #settings-overlay.open { display: flex; }
 
     #settings-panel {
       width: 100%;
@@ -224,28 +204,16 @@
       padding: 20px 18px calc(24px + var(--safe-bottom)) 18px;
       display: flex;
       flex-direction: column;
-      gap: 18px;
-      max-height: 80vh;
+      gap: 14px;
+      max-height: 84vh;
       overflow-y: auto;
     }
 
-    .settings-group {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+    .settings-group { display: flex; flex-direction: column; gap: 7px; }
+    .settings-label { font-size: 14px; color: var(--text-muted); font-weight: 600; }
+    .settings-hint { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
 
-    .settings-label {
-      font-size: 14px;
-      color: var(--text-muted);
-      font-weight: 600;
-    }
-
-    .option-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    .option-row { display: flex; gap: 8px; flex-wrap: wrap; }
 
     .option-btn {
       flex: 1;
@@ -255,7 +223,7 @@
       color: var(--text-color);
       border: 1px solid var(--border-color);
       border-radius: 10px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 500;
       cursor: pointer;
       text-align: center;
@@ -267,17 +235,64 @@
       border-color: var(--accent-color);
     }
 
-    select#voice-select {
+    .swatch-btn {
+      width: 44px;
+      height: 36px;
+      border-radius: 10px;
+      border: 2px solid var(--border-color);
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+
+    .swatch-btn.selected {
+      border-color: var(--accent-color);
+      box-shadow: 0 0 0 2px var(--accent-color);
+    }
+
+    select, input[type="password"] {
       width: 100%;
-      padding: 12px;
+      padding: 11px;
       border-radius: 10px;
       border: 1px solid var(--border-color);
       background-color: var(--surface-elevated);
       color: var(--text-color);
       font-size: 15px;
+      outline: none;
     }
 
-    /* 底部固定超大控制列 */
+    .gemini-box, .advanced-box {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      background-color: var(--bg-color);
+      border: 1px solid var(--border-color);
+    }
+
+    .gemini-box.active, .advanced-box.open { display: flex; }
+
+    .key-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .key-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background-color: rgba(76, 175, 80, 0.18);
+      color: #81c784;
+      font-weight: 600;
+    }
+
+    .key-badge.warn {
+      background-color: rgba(244, 67, 54, 0.2);
+      color: #ef9a9a;
+    }
+
     #player-bar {
       position: fixed;
       bottom: 0;
@@ -308,13 +323,8 @@
       user-select: none;
     }
 
-    .ctrl-btn:active {
-      transform: scale(0.96);
-    }
-
-    .ctrl-nav {
-      flex: 1;
-    }
+    .ctrl-btn:active { transform: scale(0.96); }
+    .ctrl-nav { flex: 1; }
 
     .ctrl-play {
       flex: 2;
@@ -330,7 +340,7 @@
       top: calc(74px + var(--safe-top));
       left: 50%;
       transform: translateX(-50%);
-      background-color: rgba(40, 40, 40, 0.92);
+      background-color: rgba(40, 40, 40, 0.94);
       color: #fff;
       padding: 10px 18px;
       border-radius: 20px;
@@ -339,61 +349,104 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.25s ease;
+      max-width: 90vw;
+      text-align: center;
     }
 
-    .toast.show {
-      opacity: 1;
-    }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
 
   <header>
-    <div class="header-title">📖 小說語音朗讀器</div>
+    <div class="header-title" id="header-title">📖 Novel Voice Reader</div>
     <div class="header-actions">
-      <button class="btn-small" id="btn-toggle-edit">編輯／貼上</button>
-      <button class="btn-small" id="btn-open-settings">設定</button>
+      <button class="btn-small" id="btn-toggle-edit">Edit / Paste</button>
+      <button class="btn-small" id="btn-open-settings">Settings</button>
     </div>
   </header>
 
   <main>
-    <!-- 編輯 / 輸入模式 -->
     <section id="editor-view">
-      <textarea id="novel-input" placeholder="請在這裡貼上小說內文…&#10;載入後會自動依換行或句號分段。"></textarea>
+      <textarea id="novel-input" placeholder="Paste novel text here...&#10;Text will be split automatically by line breaks or periods."></textarea>
       <div class="editor-btn-row">
-        <button class="btn-primary" id="btn-paste-load">📋 一鍵貼上並載入</button>
-        <button class="btn-secondary" id="btn-load-text">僅載入文字</button>
+        <button class="btn-primary" id="btn-paste-load">📋 Paste &amp; Load</button>
+        <button class="btn-secondary" id="btn-load-text">Load Text</button>
       </div>
       <div class="editor-btn-row">
-        <button class="btn-secondary" style="flex:1;" id="btn-clear-text">清空內容</button>
-        <button class="btn-secondary" style="flex:1;" id="btn-cancel-edit">返回閱讀</button>
+        <button class="btn-secondary" style="flex:1;" id="btn-clear-text">Clear</button>
+        <button class="btn-secondary" style="flex:1;" id="btn-cancel-edit">Back to Reader</button>
       </div>
     </section>
 
-    <!-- 閱讀模式 -->
     <section id="reader-view" class="active">
-      <div class="progress-info" id="progress-info">尚未載入小說</div>
-      <div id="paragraphs-container">
-        <div class="empty-state">
-          請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>
-          或點擊「一鍵貼上並載入」開始聽書。
-        </div>
-      </div>
+      <div class="progress-info" id="progress-info">No novel loaded</div>
+      <div id="paragraphs-container"></div>
     </section>
   </main>
 
-  <!-- 底部固定控制列 -->
   <div id="player-bar">
-    <button class="ctrl-btn ctrl-nav" id="btn-prev">⏮ 上一段</button>
-    <button class="ctrl-btn ctrl-play" id="btn-play-pause">▶ 播放</button>
-    <button class="ctrl-btn ctrl-nav" id="btn-next">下一段 ⏭</button>
+    <button class="ctrl-btn ctrl-nav" id="btn-prev">⏮ Prev</button>
+    <button class="ctrl-btn ctrl-play" id="btn-play-pause">▶ Play</button>
+    <button class="ctrl-btn ctrl-nav" id="btn-next">Next ⏭</button>
   </div>
 
-  <!-- 設定面板 -->
   <div id="settings-overlay">
     <div id="settings-panel">
       <div class="settings-group">
-        <div class="settings-label">朗讀語速</div>
+        <div class="settings-label" id="label-ui-lang">Interface Language</div>
+        <select id="ui-lang-select">
+          <option value="en">English</option>
+          <option value="zh-TW">繁體中文</option>
+        </select>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-label" id="label-engine">Voice Engine</div>
+        <select id="engine-select">
+          <option value="browser" id="opt-engine-browser">Browser Built-in Voice (No Key)</option>
+          <option value="gemini" id="opt-engine-gemini">Google AI Studio Voice (API Key)</option>
+        </select>
+      </div>
+
+      <div class="gemini-box" id="gemini-settings-box">
+        <div id="key-saved-view" class="key-status-row" style="display:none;">
+          <span class="key-badge" id="key-status-badge">API Key Saved · Quota OK</span>
+          <button class="btn-small" id="btn-replace-key">Change Key</button>
+        </div>
+
+        <div id="key-input-view" class="settings-group">
+          <div class="settings-label" id="label-api-key">Google AI Studio API Key (One-time)</div>
+          <input type="password" id="gemini-api-key" placeholder="Paste AIza... key" autocomplete="off" />
+          <div class="settings-hint" id="hint-api-key">
+            Hidden automatically while quota is OK. Stored only in this device's <code>localStorage</code>.
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-label" id="label-gemini-voice">Google AI Voice</div>
+          <select id="gemini-voice-select">
+            <option value="Neno">Neno (Deep &amp; velvety)</option>
+            <option value="Nika">Nika (Warm &amp; approachable)</option>
+            <option value="Puck">Puck (Male / Crisp)</option>
+            <option value="Charon">Charon (Male / Steady)</option>
+            <option value="Fenrir">Fenrir (Male / Deep)</option>
+            <option value="Kore">Kore (Female / Natural)</option>
+            <option value="Aoede">Aoede (Female / Soft)</option>
+            <option value="Leda">Leda (Female / Bright)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="settings-group" id="browser-voice-group">
+        <div class="settings-label" id="label-browser-voice">Browser Voice (Prefer zh-TW)</div>
+        <select id="voice-select">
+          <option value="" id="opt-default-voice">System Default Voice</option>
+        </select>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-label" id="label-rate">Playback Speed</div>
         <div class="option-row" id="rate-options">
           <button class="option-btn" data-rate="0.8">0.8x</button>
           <button class="option-btn" data-rate="1.0">1.0x</button>
@@ -404,31 +457,48 @@
       </div>
 
       <div class="settings-group">
-        <div class="settings-label">語音選擇（優先繁體中文 zh-TW）</div>
-        <select id="voice-select">
-          <option value="">系統預設語音</option>
-        </select>
-      </div>
-
-      <div class="settings-group">
-        <div class="settings-label">字體大小</div>
+        <div class="settings-label" id="label-font">Font Size</div>
         <div class="option-row" id="font-options">
-          <button class="option-btn" data-size="16px">小</button>
-          <button class="option-btn" data-size="19px">中</button>
-          <button class="option-btn" data-size="22px">大</button>
-          <button class="option-btn" data-size="26px">特大</button>
+          <button class="option-btn" data-size="16px" id="font-sm">S</button>
+          <button class="option-btn" data-size="19px" id="font-md">M</button>
+          <button class="option-btn" data-size="22px" id="font-lg">L</button>
+          <button class="option-btn" data-size="26px" id="font-xl">XL</button>
         </div>
       </div>
 
-      <div class="settings-group">
-        <div class="settings-label">外觀模式</div>
-        <div class="option-row">
-          <button class="option-btn" id="btn-theme-dark">🌙 深色護眼</button>
-          <button class="option-btn" id="btn-theme-light">☀️ 淺色紙感</button>
+      <button class="btn-secondary" style="padding:11px;" id="btn-toggle-advanced">▾ Advanced (Model &amp; Background)</button>
+
+      <div class="advanced-box" id="advanced-box">
+        <div class="settings-group">
+          <div class="settings-label" id="label-gemini-model">Gemini TTS Model</div>
+          <select id="gemini-model-select">
+            <option value="gemini-3.8-flash-lite-tts" id="opt-model-lite">gemini-3.8-flash-lite-tts (Default)</option>
+            <option value="gemini-3.8-flash-tts" id="opt-model-flash">gemini-3.8-flash-tts (Expressive)</option>
+          </select>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-label" id="label-bg-color">Background Color</div>
+          <div class="option-row" id="bg-color-options">
+            <button class="swatch-btn" data-bg="dark" style="background:#121212;" title="Dark"></button>
+            <button class="swatch-btn" data-bg="midnight" style="background:#101926;" title="Midnight"></button>
+            <button class="swatch-btn" data-bg="warm" style="background:#231f1b;" title="Warm Dark"></button>
+            <button class="swatch-btn" data-bg="paper" style="background:#f7f5f0;" title="Paper"></button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-label" id="label-bg-pattern">Background Pattern</div>
+          <div class="option-row" id="bg-pattern-options">
+            <button class="option-btn" data-pattern="none" id="pat-none">None</button>
+            <button class="option-btn" data-pattern="dots" id="pat-dots">Dots</button>
+            <button class="option-btn" data-pattern="grid" id="pat-grid">Grid</button>
+            <button class="option-btn" data-pattern="lines" id="pat-lines">Lines</button>
+          </div>
         </div>
       </div>
 
-      <button class="btn-primary" id="btn-close-settings">完成設定</button>
+      <button class="btn-primary" id="btn-close-settings">Done</button>
     </div>
   </div>
 
@@ -436,106 +506,297 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'ios_novel_tts_reader_v1';
+      const STORAGE_KEY = 'ios_novel_tts_reader_v4';
       const synth = window.speechSynthesis;
 
-      // 狀態管理
+      const BG_THEMES = {
+        dark: {
+          bg: '#121212', surface: '#1e1e1e', elevated: '#2a2a2a',
+          text: '#e0e0e0', muted: '#9a9a9a', border: '#333333',
+          pattern: 'rgba(255, 255, 255, 0.045)', accent: '#4f9cf9',
+          highlightBg: 'rgba(79, 156, 249, 0.22)'
+        },
+        midnight: {
+          bg: '#101926', surface: '#182436', elevated: '#22334d',
+          text: '#dce6f2', muted: '#8fa3bd', border: '#2e4361',
+          pattern: 'rgba(140, 190, 255, 0.06)', accent: '#5aa2ff',
+          highlightBg: 'rgba(90, 162, 255, 0.22)'
+        },
+        warm: {
+          bg: '#231f1b', surface: '#2f2924', elevated: '#3d352f',
+          text: '#ece4d8', muted: '#b3a594', border: '#4d433b',
+          pattern: 'rgba(245, 222, 179, 0.05)', accent: '#e0a458',
+          highlightBg: 'rgba(224, 164, 88, 0.22)'
+        },
+        paper: {
+          bg: '#f7f5f0', surface: '#ffffff', elevated: '#eceae4',
+          text: '#222222', muted: '#666666', border: '#dcdad3',
+          pattern: 'rgba(0, 0, 0, 0.055)', accent: '#0066cc',
+          highlightBg: 'rgba(0, 102, 204, 0.12)'
+        }
+      };
+
+      const I18N = {
+        en: {
+          docTitle: 'Novel Voice Reader', headerTitle: '📖 Novel Voice Reader',
+          toggleEdit: 'Edit / Paste', openSettings: 'Settings',
+          inputPlaceholder: 'Paste novel text here...\nText will be split automatically by line breaks or periods.',
+          pasteLoad: '📋 Paste & Load', loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
+          noNovel: 'No novel loaded',
+          emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or tap "Paste & Load" to start listening.',
+          prev: '⏮ Prev', next: 'Next ⏭', play: '▶ Play', pause: '⏸ Pause',
+          labelUiLang: 'Interface Language', labelEngine: 'Voice Engine',
+          optEngineBrowser: 'Browser Built-in Voice (No Key)', optEngineGemini: 'Google AI Studio Voice (API Key)',
+          labelApiKey: 'Google AI Studio API Key (One-time)', apiKeyPlaceholder: 'Paste AIza... key',
+          hintApiKey: 'Hidden automatically while quota is OK. Stored only in this device\'s <code>localStorage</code>.',
+          keySavedOk: 'API Key Saved · Quota OK', keyQuotaLow: 'Quota / Key Issue · Re-enter',
+          replaceKey: 'Change Key', labelGeminiVoice: 'Google AI Voice',
+          labelBrowserVoice: 'Browser Voice (Prefer zh-TW)', optDefaultVoice: 'System Default Voice',
+          labelRate: 'Playback Speed', labelFont: 'Font Size',
+          fontSm: 'S', fontMd: 'M', fontLg: 'L', fontXl: 'XL',
+          advancedToggle: (open) => `${open ? '▴' : '▾'} Advanced (Model & Background)`,
+          labelGeminiModel: 'Gemini TTS Model',
+          optModelLite: 'gemini-3.8-flash-lite-tts (Default)', optModelFlash: 'gemini-3.8-flash-tts (Expressive)',
+          labelBgColor: 'Background Color', labelBgPattern: 'Background Pattern',
+          patNone: 'None', patDots: 'Dots', patGrid: 'Grid', patLines: 'Lines',
+          done: 'Done', engineBrowserShort: 'Browser', engineGeminiShort: 'Gemini',
+          progressFmt: (cur, total, eng, suffix) => `Paragraph ${cur} / ${total} · ${eng}${suffix}`,
+          generating: ' · Generating...',
+          toastNoNovel: 'Please load novel text first', toastNeedKey: 'Please enter your Google AI Studio API Key',
+          toastQuotaExhausted: 'Quota/Key issue detected. Key box reopened in Settings.',
+          toastPasted: 'Pasted and loaded', toastLoadedInput: 'Loaded text from input',
+          toastManualPaste: 'Long-press the box to paste text manually', toastEnterText: 'Please enter novel text first',
+          toastLoaded: 'Loaded', toastFinished: 'Finished reading',
+          toastAudioFail: 'Audio playback failed', toastApiFail: 'Google AI TTS request failed',
+          errMissingKey: 'Please enter Google AI Studio API Key in Settings',
+          errApiStatus: (status, msg) => `API Error (${status}): ${msg}`, errNoAudio: 'No audio data returned'
+        },
+        'zh-TW': {
+          docTitle: '長文小說語音朗讀器', headerTitle: '📖 小說語音朗讀器',
+          toggleEdit: '編輯／貼上', openSettings: '設定',
+          inputPlaceholder: '請在這裡貼上小說內文…\n載入後會自動依換行或句號分段。',
+          pasteLoad: '📋 一鍵貼上並載入', loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
+          noNovel: '尚未載入小說',
+          emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或點擊「一鍵貼上並載入」開始聽書。',
+          prev: '⏮ 上一段', next: '下一段 ⏭', play: '▶ 播放', pause: '⏸ 暫停',
+          labelUiLang: '介面語言', labelEngine: '語音來源（引擎）',
+          optEngineBrowser: '瀏覽器內建語音（免 Key）', optEngineGemini: 'Google AI Studio 語音（需自備 API Key）',
+          labelApiKey: 'Google AI Studio API Key（僅需輸入一次）', apiKeyPlaceholder: '貼上 AIza... 金鑰',
+          hintApiKey: '有額度時會自動隱藏；金鑰僅保存在本機 <code>localStorage</code>。',
+          keySavedOk: '已儲存 Key・額度正常', keyQuotaLow: '額度不足或 Key 失效・請重新輸入',
+          replaceKey: '更換 Key', labelGeminiVoice: 'Google AI 語音角色',
+          labelBrowserVoice: '瀏覽器語音選擇（優先繁體中文 zh-TW）', optDefaultVoice: '系統預設語音',
+          labelRate: '朗讀語速', labelFont: '字體大小',
+          fontSm: '小', fontMd: '中', fontLg: '大', fontXl: '特大',
+          advancedToggle: (open) => `${open ? '▴' : '▾'} 進階選項（模型與背景）`,
+          labelGeminiModel: 'Gemini 語音模型',
+          optModelLite: 'gemini-3.8-flash-lite-tts（預設・省額度）', optModelFlash: 'gemini-3.8-flash-tts（高表現力）',
+          labelBgColor: '背景顏色', labelBgPattern: '背景圖案',
+          patNone: '純色', patDots: '點陣', patGrid: '格線', patLines: '斜線',
+          done: '完成設定', engineBrowserShort: '瀏覽器語音', engineGeminiShort: 'Gemini',
+          progressFmt: (cur, total, eng, suffix) => `第 ${cur} / ${total} 段・${eng}${suffix}`,
+          generating: '・生成語音中…',
+          toastNoNovel: '請先載入小說內容', toastNeedKey: '請先在「設定」填入 Google AI Studio API Key',
+          toastQuotaExhausted: '偵測到額度或 Key 問題，已於設定重新顯示輸入框。',
+          toastPasted: '已貼上並載入', toastLoadedInput: '已載入輸入框內容',
+          toastManualPaste: '請長按輸入框手動貼上文字', toastEnterText: '請先輸入小說文字',
+          toastLoaded: '已載入', toastFinished: '已朗讀完畢',
+          toastAudioFail: '音訊播放失敗', toastApiFail: 'Google AI 語音呼叫失敗',
+          errMissingKey: '請先在「設定」輸入 Google AI Studio API Key',
+          errApiStatus: (status, msg) => `API 錯誤 (${status})：${msg}`, errNoAudio: '回應中沒有音訊資料'
+        }
+      };
+
       let state = {
+        uiLang: 'en',
         rawText: '',
         paragraphs: [],
         currentIndex: 0,
+        engine: 'browser',
+        geminiApiKey: '',
+        quotaExhausted: false,
+        geminiModel: 'gemini-3.8-flash-lite-tts',
+        geminiVoice: 'Neno',
         rate: 1.0,
         voiceURI: '',
         fontSize: '19px',
-        darkMode: true
+        bgColor: 'dark',
+        bgPattern: 'none'
       };
 
+      let forceShowKeyInput = false;
+      let advancedOpen = false;
       let isPlaying = false;
       let isManualCancel = false;
       let voices = [];
-      let currentUtterance = null;
+      let sessionToken = 0;
+      let currentAudio = null;
+      let currentAudioUrl = null;
 
-      // DOM 元素
-      const editorView = document.getElementById('editor-view');
-      const readerView = document.getElementById('reader-view');
-      const novelInput = document.getElementById('novel-input');
-      const paragraphsContainer = document.getElementById('paragraphs-container');
-      const progressInfo = document.getElementById('progress-info');
-
-      const btnToggleEdit = document.getElementById('btn-toggle-edit');
-      const btnOpenSettings = document.getElementById('btn-open-settings');
-      const btnCloseSettings = document.getElementById('btn-close-settings');
-      const settingsOverlay = document.getElementById('settings-overlay');
-
-      const btnPasteLoad = document.getElementById('btn-paste-load');
-      const btnLoadText = document.getElementById('btn-load-text');
-      const btnClearText = document.getElementById('btn-clear-text');
-      const btnCancelEdit = document.getElementById('btn-cancel-edit');
-
-      const btnPrev = document.getElementById('btn-prev');
-      const btnPlayPause = document.getElementById('btn-play-pause');
-      const btnNext = document.getElementById('btn-next');
-
+      const $ = (id) => document.getElementById(id);
+      const editorView = $('editor-view');
+      const readerView = $('reader-view');
+      const novelInput = $('novel-input');
+      const paragraphsContainer = $('paragraphs-container');
+      const progressInfo = $('progress-info');
+      const settingsOverlay = $('settings-overlay');
+      const uiLangSelect = $('ui-lang-select');
+      const engineSelect = $('engine-select');
+      const geminiBox = $('gemini-settings-box');
+      const keySavedView = $('key-saved-view');
+      const keyInputView = $('key-input-view');
+      const keyStatusBadge = $('key-status-badge');
+      const geminiApiKeyInput = $('gemini-api-key');
+      const geminiModelSelect = $('gemini-model-select');
+      const geminiVoiceSelect = $('gemini-voice-select');
+      const browserVoiceGroup = $('browser-voice-group');
+      const voiceSelect = $('voice-select');
+      const advancedBox = $('advanced-box');
       const rateOptions = document.querySelectorAll('#rate-options .option-btn');
       const fontOptions = document.querySelectorAll('#font-options .option-btn');
-      const voiceSelect = document.getElementById('voice-select');
-      const btnThemeDark = document.getElementById('btn-theme-dark');
-      const btnThemeLight = document.getElementById('btn-theme-light');
-      const toastEl = document.getElementById('toast');
+      const bgColorSwatches = document.querySelectorAll('#bg-color-options .swatch-btn');
+      const bgPatternBtns = document.querySelectorAll('#bg-pattern-options .option-btn');
+      const btnPlayPause = $('btn-play-pause');
+      const toastEl = $('toast');
+
+      const t = () => I18N[state.uiLang] || I18N.en;
 
       function showToast(msg) {
         toastEl.textContent = msg;
         toastEl.classList.add('show');
-        setTimeout(() => toastEl.classList.remove('show'), 2000);
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
       }
 
-      // 儲存與讀取 localStorage
       function saveState() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            rawText: state.rawText,
-            currentIndex: state.currentIndex,
-            rate: state.rate,
-            voiceURI: state.voiceURI,
-            fontSize: state.fontSize,
-            darkMode: state.darkMode
+            uiLang: state.uiLang, rawText: state.rawText, currentIndex: state.currentIndex,
+            engine: state.engine, geminiApiKey: state.geminiApiKey, quotaExhausted: state.quotaExhausted,
+            geminiModel: state.geminiModel, geminiVoice: state.geminiVoice, rate: state.rate,
+            voiceURI: state.voiceURI, fontSize: state.fontSize,
+            bgColor: state.bgColor, bgPattern: state.bgPattern
           }));
-        } catch (e) {
-          console.warn('localStorage 儲存失敗', e);
-        }
+        } catch (e) {}
       }
 
       function loadState() {
         try {
-          const saved = localStorage.getItem(STORAGE_KEY);
+          const saved = localStorage.getItem(STORAGE_KEY)
+            || localStorage.getItem('ios_novel_tts_reader_v3')
+            || localStorage.getItem('ios_novel_tts_reader_v2')
+            || localStorage.getItem('ios_novel_tts_reader_v1');
           if (saved) {
-            const parsed = JSON.parse(saved);
-            state.rawText = parsed.rawText || '';
-            state.currentIndex = Number.isInteger(parsed.currentIndex) ? parsed.currentIndex : 0;
-            state.rate = parsed.rate || 1.0;
-            state.voiceURI = parsed.voiceURI || '';
-            state.fontSize = parsed.fontSize || '19px';
-            state.darkMode = typeof parsed.darkMode === 'boolean' ? parsed.darkMode : true;
+            const p = JSON.parse(saved);
+            state.uiLang = p.uiLang === 'zh-TW' ? 'zh-TW' : 'en';
+            state.rawText = p.rawText || '';
+            state.currentIndex = Number.isInteger(p.currentIndex) ? p.currentIndex : 0;
+            state.engine = p.engine === 'gemini' ? 'gemini' : 'browser';
+            state.geminiApiKey = p.geminiApiKey || '';
+            state.quotaExhausted = Boolean(p.quotaExhausted);
+            state.geminiModel = p.geminiModel || 'gemini-3.8-flash-lite-tts';
+            state.geminiVoice = p.geminiVoice || 'Neno';
+            state.rate = p.rate || 1.0;
+            state.voiceURI = p.voiceURI || '';
+            state.fontSize = p.fontSize || '19px';
+            state.bgColor = BG_THEMES[p.bgColor] ? p.bgColor : (p.darkMode === false ? 'paper' : 'dark');
+            state.bgPattern = ['none', 'dots', 'grid', 'lines'].includes(p.bgPattern) ? p.bgPattern : 'none';
           }
-        } catch (e) {
-          console.warn('localStorage 讀取失敗', e);
+        } catch (e) {}
+      }
+
+      function applyThemeAndBackground() {
+        const theme = BG_THEMES[state.bgColor] || BG_THEMES.dark;
+        const root = document.documentElement.style;
+        root.setProperty('--bg-color', theme.bg);
+        root.setProperty('--surface-color', theme.surface);
+        root.setProperty('--surface-elevated', theme.elevated);
+        root.setProperty('--text-color', theme.text);
+        root.setProperty('--text-muted', theme.muted);
+        root.setProperty('--border-color', theme.border);
+        root.setProperty('--pattern-color', theme.pattern);
+        root.setProperty('--accent-color', theme.accent);
+        root.setProperty('--highlight-border', theme.accent);
+        root.setProperty('--highlight-bg', theme.highlightBg);
+        root.setProperty('--font-size', state.fontSize);
+
+        document.body.classList.remove('pattern-none', 'pattern-dots', 'pattern-grid', 'pattern-lines');
+        document.body.classList.add(`pattern-${state.bgPattern}`);
+      }
+
+      function syncKeyVisibility() {
+        const L = t();
+        const hasKey = Boolean((state.geminiApiKey || '').trim());
+        const shouldShowInput = !hasKey || state.quotaExhausted || forceShowKeyInput;
+
+        keySavedView.style.display = hasKey ? 'flex' : 'none';
+        keyInputView.style.display = shouldShowInput ? 'flex' : 'none';
+        $('btn-replace-key').textContent = L.replaceKey;
+
+        if (state.quotaExhausted) {
+          keyStatusBadge.textContent = L.keyQuotaLow;
+          keyStatusBadge.classList.add('warn');
+        } else {
+          keyStatusBadge.textContent = L.keySavedOk;
+          keyStatusBadge.classList.remove('warn');
         }
       }
 
-      // 自動分段：先依換行，若單段過長（超過 120 字）再依句號切分，防止 iOS 卡死
+      function applyLanguageUI() {
+        const L = t();
+        document.documentElement.lang = state.uiLang === 'zh-TW' ? 'zh-Hant' : 'en';
+        document.title = L.docTitle;
+        $('header-title').textContent = L.headerTitle;
+        $('btn-toggle-edit').textContent = L.toggleEdit;
+        $('btn-open-settings').textContent = L.openSettings;
+        novelInput.placeholder = L.inputPlaceholder;
+        $('btn-paste-load').textContent = L.pasteLoad;
+        $('btn-load-text').textContent = L.loadText;
+        $('btn-clear-text').textContent = L.clearText;
+        $('btn-cancel-edit').textContent = L.cancelEdit;
+        $('btn-prev').textContent = L.prev;
+        $('btn-next').textContent = L.next;
+        $('label-ui-lang').textContent = L.labelUiLang;
+        $('label-engine').textContent = L.labelEngine;
+        $('opt-engine-browser').textContent = L.optEngineBrowser;
+        $('opt-engine-gemini').textContent = L.optEngineGemini;
+        $('label-api-key').textContent = L.labelApiKey;
+        geminiApiKeyInput.placeholder = L.apiKeyPlaceholder;
+        $('hint-api-key').innerHTML = L.hintApiKey;
+        $('label-gemini-voice').textContent = L.labelGeminiVoice;
+        $('label-browser-voice').textContent = L.labelBrowserVoice;
+        if ($('opt-default-voice')) $('opt-default-voice').textContent = L.optDefaultVoice;
+        $('label-rate').textContent = L.labelRate;
+        $('label-font').textContent = L.labelFont;
+        $('font-sm').textContent = L.fontSm; $('font-md').textContent = L.fontMd;
+        $('font-lg').textContent = L.fontLg; $('font-xl').textContent = L.fontXl;
+        $('btn-toggle-advanced').textContent = L.advancedToggle(advancedOpen);
+        $('label-gemini-model').textContent = L.labelGeminiModel;
+        $('opt-model-lite').textContent = L.optModelLite;
+        $('opt-model-flash').textContent = L.optModelFlash;
+        $('label-bg-color').textContent = L.labelBgColor;
+        $('label-bg-pattern').textContent = L.labelBgPattern;
+        $('pat-none').textContent = L.patNone; $('pat-dots').textContent = L.patDots;
+        $('pat-grid').textContent = L.patGrid; $('pat-lines').textContent = L.patLines;
+        $('btn-close-settings').textContent = L.done;
+        uiLangSelect.value = state.uiLang;
+        syncKeyVisibility();
+        updatePlayButtonUI();
+        updateProgressText();
+        const emptyEl = paragraphsContainer.querySelector('.empty-state');
+        if (emptyEl) emptyEl.innerHTML = L.emptyHtml;
+      }
+
       function splitTextIntoParagraphs(text) {
         if (!text || !text.trim()) return [];
         const lines = text.split(/\r?\n+/);
         const result = [];
-
         for (let line of lines) {
           line = line.trim();
           if (!line) continue;
-
           if (line.length <= 120) {
             result.push(line);
           } else {
-            // 依句號、驚嘆號、問號切分並保留標點
             const sentences = line.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [line];
             let buffer = '';
             for (const s of sentences) {
@@ -552,22 +813,15 @@
         return result;
       }
 
-      // 渲染段落列表
       function renderParagraphs() {
+        const L = t();
         paragraphsContainer.innerHTML = '';
         if (state.paragraphs.length === 0) {
-          paragraphsContainer.innerHTML = `
-            <div class="empty-state">
-              請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>
-              或點擊「一鍵貼上並載入」開始聽書。
-            </div>`;
-          progressInfo.textContent = '尚未載入小說';
+          paragraphsContainer.innerHTML = `<div class="empty-state">${L.emptyHtml}</div>`;
+          progressInfo.textContent = L.noNovel;
           return;
         }
-
-        if (state.currentIndex >= state.paragraphs.length) {
-          state.currentIndex = state.paragraphs.length - 1;
-        }
+        if (state.currentIndex >= state.paragraphs.length) state.currentIndex = state.paragraphs.length - 1;
         if (state.currentIndex < 0) state.currentIndex = 0;
 
         const frag = document.createDocumentFragment();
@@ -588,11 +842,13 @@
         updateProgressText();
       }
 
-      function updateProgressText() {
+      function updateProgressText(suffix = '') {
+        const L = t();
         if (state.paragraphs.length === 0) {
-          progressInfo.textContent = '尚未載入小說';
+          progressInfo.textContent = L.noNovel;
         } else {
-          progressInfo.textContent = `第 ${state.currentIndex + 1} / ${state.paragraphs.length} 段`;
+          const eng = state.engine === 'gemini' ? `${L.engineGeminiShort} (${state.geminiVoice})` : L.engineBrowserShort;
+          progressInfo.textContent = L.progressFmt(state.currentIndex + 1, state.paragraphs.length, eng, suffix);
         }
       }
 
@@ -609,12 +865,9 @@
         updateProgressText();
       }
 
-      // 語音列表載入（優先繁體中文 zh-TW）
       function populateVoices() {
         voices = synth.getVoices();
         if (!voices || voices.length === 0) return;
-
-        // 排序：zh-TW > zh-HK > 其他 zh > 其他語言
         const sorted = [...voices].sort((a, b) => {
           const score = (v) => {
             const lang = (v.lang || '').toLowerCase();
@@ -625,16 +878,14 @@
           };
           return score(b) - score(a);
         });
-
-        voiceSelect.innerHTML = '';
+        const L = t();
+        voiceSelect.innerHTML = `<option value="">${L.optDefaultVoice}</option>`;
         sorted.forEach(v => {
           const opt = document.createElement('option');
           opt.value = v.voiceURI;
           opt.textContent = `${v.name} (${v.lang})`;
           voiceSelect.appendChild(opt);
         });
-
-        // 若尚未設定，預設選第一個繁體中文語音
         if (state.voiceURI && sorted.some(v => v.voiceURI === state.voiceURI)) {
           voiceSelect.value = state.voiceURI;
         } else if (sorted.length > 0) {
@@ -643,286 +894,275 @@
         }
       }
 
-      if (synth.onvoiceschanged !== undefined) {
-        synth.onvoiceschanged = populateVoices;
+      if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = populateVoices;
+
+      function cleanupAudio() {
+        if (currentAudio) { currentAudio.pause(); currentAudio.src = ''; currentAudio = null; }
+        if (currentAudioUrl) { URL.revokeObjectURL(currentAudioUrl); currentAudioUrl = null; }
       }
 
-      // 停止並重置播放狀態（不重置 currentIndex）
       function stopSpeechOnly() {
+        sessionToken += 1;
         isManualCancel = true;
-        if (synth.speaking || synth.pending) {
-          synth.cancel();
-        }
-        currentUtterance = null;
+        if (synth.speaking || synth.pending) synth.cancel();
+        cleanupAudio();
       }
 
       function updatePlayButtonUI() {
-        if (isPlaying) {
-          btnPlayPause.textContent = '⏸ 暫停';
-        } else {
-          btnPlayPause.textContent = '▶ 播放';
-        }
+        const L = t();
+        btnPlayPause.textContent = isPlaying ? L.pause : L.play;
       }
 
-      // 核心朗讀：以單一段落為單位逐段朗讀，避免 iOS 長文卡死
-      function startSpeakingFromCurrent() {
-        if (state.paragraphs.length === 0) {
-          showToast('請先載入小說內容');
-          return;
-        }
-        if (state.currentIndex >= state.paragraphs.length) {
-          state.currentIndex = 0;
-        }
-
-        stopSpeechOnly();
-        isPlaying = true;
-        updatePlayButtonUI();
-        updateHighlightAndScroll(true);
-
-        // 稍微延遲給 iOS Safari 清空前一個語音佇列的緩衝時間
-        setTimeout(() => {
-          speakCurrentParagraph();
-        }, 60);
+      function pcmBase64ToWavUrl(base64Data, sampleRate = 24000) {
+        const binary = atob(base64Data);
+        const pcmBytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) pcmBytes[i] = binary.charCodeAt(i);
+        const wavHeader = new ArrayBuffer(44);
+        const view = new DataView(wavHeader);
+        const writeStr = (offset, str) => { for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i)); };
+        writeStr(0, 'RIFF'); view.setUint32(4, 36 + pcmBytes.length, true); writeStr(8, 'WAVE');
+        writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true); writeStr(36, 'data'); view.setUint32(40, pcmBytes.length, true);
+        return URL.createObjectURL(new Blob([wavHeader, pcmBytes], { type: 'audio/wav' }));
       }
 
-      function speakCurrentParagraph() {
-        if (!isPlaying || state.currentIndex >= state.paragraphs.length) {
-          isPlaying = false;
-          updatePlayButtonUI();
-          return;
-        }
+      async function fetchGeminiSpeech(text) {
+        const L = t();
+        const apiKey = (state.geminiApiKey || '').trim();
+        if (!apiKey) throw new Error(L.errMissingKey);
 
-        const text = state.paragraphs[state.currentIndex];
-        const utter = new SpeechSynthesisUtterance(text);
-        currentUtterance = utter;
-
-        utter.rate = state.rate;
-        utter.lang = 'zh-TW';
-
-        if (state.voiceURI) {
-          const selectedVoice = voices.find(v => v.voiceURI === state.voiceURI);
-          if (selectedVoice) utter.voice = selectedVoice;
-        }
-
-        isManualCancel = false;
-
-        utter.onend = () => {
-          if (isManualCancel || !isPlaying) return;
-          if (state.currentIndex < state.paragraphs.length - 1) {
-            state.currentIndex += 1;
-            saveState();
-            updateHighlightAndScroll(true);
-            speakCurrentParagraph();
-          } else {
-            isPlaying = false;
-            updatePlayButtonUI();
-            showToast('已朗讀完畢');
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: `Read the following text naturally without adding intro or outro:\n${text}` }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: state.geminiVoice } } }
           }
         };
 
-        utter.onerror = (e) => {
-          if (isManualCancel) return;
-          console.warn('TTS 錯誤:', e);
-          isPlaying = false;
-          updatePlayButtonUI();
-        };
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!res.ok) {
+          const errText = await res.text();
+          if (res.status === 429 || res.status === 401 || res.status === 403 || /quota|resource_exhausted|api_key_invalid/i.test(errText)) {
+            state.quotaExhausted = true;
+            forceShowKeyInput = true;
+            saveState();
+            showToast(L.toastQuotaExhausted);
+          }
+          throw new Error(L.errApiStatus(res.status, errText.slice(0, 120)));
+        }
 
-        try {
-          synth.speak(utter);
-        } catch (err) {
-          console.warn('speak 呼叫失敗:', err);
-          isPlaying = false;
-          updatePlayButtonUI();
+        if (state.quotaExhausted) {
+          state.quotaExhausted = false;
+          forceShowKeyInput = false;
+          saveState();
+        }
+
+        const data = await res.json();
+        const audioPart = (data?.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
+        if (!audioPart) throw new Error(L.errNoAudio);
+
+        const mime = audioPart.inlineData.mimeType || 'audio/pcm';
+        if (mime.includes('wav') || mime.includes('mpeg') || mime.includes('mp3')) {
+          const binary = atob(audioPart.inlineData.data);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          return URL.createObjectURL(new Blob([bytes], { type: mime }));
+        }
+        return pcmBase64ToWavUrl(audioPart.inlineData.data, 24000);
+      }
+
+      function startSpeakingFromCurrent() {
+        const L = t();
+        if (state.paragraphs.length === 0) return showToast(L.toastNoNovel);
+        if (state.engine === 'gemini' && !state.geminiApiKey.trim()) {
+          forceShowKeyInput = true;
+          showToast(L.toastNeedKey);
+          openSettings();
+          return;
+        }
+        if (state.currentIndex >= state.paragraphs.length) state.currentIndex = 0;
+        stopSpeechOnly();
+        const token = sessionToken;
+        isPlaying = true;
+        updatePlayButtonUI();
+        updateHighlightAndScroll(true);
+        setTimeout(() => { if (isPlaying && token === sessionToken) speakParagraph(token); }, 60);
+      }
+
+      function advanceOrFinish(token) {
+        if (!isPlaying || token !== sessionToken) return;
+        if (state.currentIndex < state.paragraphs.length - 1) {
+          state.currentIndex += 1; saveState(); updateHighlightAndScroll(true); speakParagraph(token);
+        } else {
+          isPlaying = false; updatePlayButtonUI(); showToast(t().toastFinished);
         }
       }
 
-      function pauseReading() {
-        isPlaying = false;
-        stopSpeechOnly();
-        updatePlayButtonUI();
-        saveState();
+      function speakBrowserParagraph(token, text) {
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = state.rate;
+        if (state.voiceURI) {
+          const v = voices.find(item => item.voiceURI === state.voiceURI);
+          if (v) utter.voice = v;
+        }
+        isManualCancel = false;
+        utter.onend = () => advanceOrFinish(token);
+        utter.onerror = () => { if (!isManualCancel && token === sessionToken) { isPlaying = false; updatePlayButtonUI(); } };
+        synth.speak(utter);
       }
 
-      // 切換視圖
-      function showEditor() {
-        pauseReading();
-        novelInput.value = state.rawText;
-        readerView.classList.remove('active');
-        editorView.classList.add('active');
+      async function speakGeminiParagraph(token, text) {
+        const L = t();
+        updateProgressText(L.generating);
+        try {
+          const audioUrl = await fetchGeminiSpeech(text);
+          if (!isPlaying || token !== sessionToken) { URL.revokeObjectURL(audioUrl); return; }
+          cleanupAudio();
+          currentAudioUrl = audioUrl;
+          const audio = new Audio(audioUrl);
+          currentAudio = audio;
+          audio.playbackRate = state.rate;
+          audio.onended = () => { cleanupAudio(); advanceOrFinish(token); };
+          audio.onerror = () => { cleanupAudio(); if (token === sessionToken) { showToast(L.toastAudioFail); isPlaying = false; updatePlayButtonUI(); } };
+          updateProgressText('');
+          await audio.play();
+        } catch (err) {
+          if (token !== sessionToken) return;
+          showToast(err.message || L.toastApiFail);
+          isPlaying = false; updatePlayButtonUI(); updateProgressText('');
+        }
       }
 
-      function showReader() {
-        editorView.classList.remove('active');
-        readerView.classList.add('active');
+      function speakParagraph(token) {
+        if (!isPlaying || token !== sessionToken || state.currentIndex >= state.paragraphs.length) {
+          isPlaying = false; updatePlayButtonUI(); return;
+        }
+        const text = state.paragraphs[state.currentIndex];
+        state.engine === 'gemini' ? speakGeminiParagraph(token, text) : speakBrowserParagraph(token, text);
+      }
+
+      function pauseReading() { isPlaying = false; stopSpeechOnly(); updatePlayButtonUI(); saveState(); }
+      function showEditor() { pauseReading(); novelInput.value = state.rawText; readerView.classList.remove('active'); editorView.classList.add('active'); }
+      function showReader() { editorView.classList.remove('active'); readerView.classList.add('active'); }
+
+      function openSettings() {
+        populateVoices();
+        uiLangSelect.value = state.uiLang;
+        engineSelect.value = state.engine;
+        geminiApiKeyInput.value = state.geminiApiKey;
+        geminiModelSelect.value = state.geminiModel;
+        geminiVoiceSelect.value = state.geminiVoice;
+        applySettingsUI();
+        settingsOverlay.classList.add('open');
       }
 
       function applySettingsUI() {
-        document.documentElement.style.setProperty('--font-size', state.fontSize);
-        if (state.darkMode) {
-          document.body.classList.remove('light-mode');
-          btnThemeDark.classList.add('selected');
-          btnThemeLight.classList.remove('selected');
-        } else {
-          document.body.classList.add('light-mode');
-          btnThemeLight.classList.add('selected');
-          btnThemeDark.classList.remove('selected');
+        applyThemeAndBackground();
+        rateOptions.forEach(btn => btn.classList.toggle('selected', parseFloat(btn.dataset.rate) === state.rate));
+        fontOptions.forEach(btn => btn.classList.toggle('selected', btn.dataset.size === state.fontSize));
+        bgColorSwatches.forEach(btn => btn.classList.toggle('selected', btn.dataset.bg === state.bgColor));
+        bgPatternBtns.forEach(btn => btn.classList.toggle('selected', btn.dataset.pattern === state.bgPattern));
+
+        const isGemini = state.engine === 'gemini';
+        geminiBox.classList.toggle('active', isGemini);
+        browserVoiceGroup.style.display = isGemini ? 'none' : 'flex';
+        advancedBox.classList.toggle('open', advancedOpen);
+        applyLanguageUI();
+      }
+
+      function commitApiKeyFromInput() {
+        const nextKey = geminiApiKeyInput.value.trim();
+        if (nextKey && nextKey !== state.geminiApiKey) {
+          state.geminiApiKey = nextKey;
+          state.quotaExhausted = false;
+          forceShowKeyInput = false;
+        } else if (nextKey) {
+          forceShowKeyInput = false;
         }
-
-        rateOptions.forEach(btn => {
-          btn.classList.toggle('selected', parseFloat(btn.dataset.rate) === state.rate);
-        });
-
-        fontOptions.forEach(btn => {
-          btn.classList.toggle('selected', btn.dataset.size === state.fontSize);
-        });
+        saveState();
+        syncKeyVisibility();
       }
 
       function loadNovelFromString(text, resetIndex = true) {
         state.rawText = text;
         state.paragraphs = splitTextIntoParagraphs(text);
         if (resetIndex) state.currentIndex = 0;
-        saveState();
-        renderParagraphs();
-        showReader();
-        updateHighlightAndScroll(false);
+        saveState(); renderParagraphs(); showReader(); updateHighlightAndScroll(false);
       }
 
-      // 事件綁定
-      btnToggleEdit.addEventListener('click', () => {
-        if (editorView.classList.contains('active')) {
-          showReader();
-        } else {
-          showEditor();
-        }
-      });
-
-      btnCancelEdit.addEventListener('click', showReader);
-
-      btnPasteLoad.addEventListener('click', async () => {
+      $('btn-toggle-edit').addEventListener('click', () => editorView.classList.contains('active') ? showReader() : showEditor());
+      $('btn-cancel-edit').addEventListener('click', showReader);
+      $('btn-paste-load').addEventListener('click', async () => {
+        const L = t();
         try {
-          if (navigator.clipboard && navigator.clipboard.readText) {
+          if (navigator.clipboard?.readText) {
             const clipText = await navigator.clipboard.readText();
-            if (clipText && clipText.trim()) {
-              novelInput.value = clipText;
-              loadNovelFromString(clipText, true);
-              showToast('已貼上並載入');
-              return;
-            }
+            if (clipText?.trim()) { novelInput.value = clipText; loadNovelFromString(clipText, true); return showToast(L.toastPasted); }
           }
-        } catch (e) {
-          // iOS Safari 權限拒絕時改讀輸入框
-        }
-        if (novelInput.value.trim()) {
-          loadNovelFromString(novelInput.value, true);
-          showToast('已載入輸入框內容');
-        } else {
-          showToast('請長按輸入框手動貼上文字');
-        }
+        } catch (e) {}
+        if (novelInput.value.trim()) { loadNovelFromString(novelInput.value, true); showToast(L.toastLoadedInput); }
+        else showToast(L.toastManualPaste);
       });
-
-      btnLoadText.addEventListener('click', () => {
-        if (!novelInput.value.trim()) {
-          showToast('請先輸入小說文字');
-          return;
-        }
-        loadNovelFromString(novelInput.value, true);
-        showToast('已載入');
+      $('btn-load-text').addEventListener('click', () => {
+        const L = t();
+        if (!novelInput.value.trim()) return showToast(L.toastEnterText);
+        loadNovelFromString(novelInput.value, true); showToast(L.toastLoaded);
       });
+      $('btn-clear-text').addEventListener('click', () => { novelInput.value = ''; novelInput.focus(); });
 
-      btnClearText.addEventListener('click', () => {
-        novelInput.value = '';
-        novelInput.focus();
-      });
-
-      // 底部控制列
-      btnPlayPause.addEventListener('click', () => {
-        if (isPlaying) {
-          pauseReading();
-        } else {
-          startSpeakingFromCurrent();
-        }
-      });
-
-      btnPrev.addEventListener('click', () => {
-        if (state.paragraphs.length === 0) return;
+      btnPlayPause.addEventListener('click', () => isPlaying ? pauseReading() : startSpeakingFromCurrent());
+      $('btn-prev').addEventListener('click', () => {
+        if (!state.paragraphs.length) return;
         state.currentIndex = Math.max(0, state.currentIndex - 1);
-        saveState();
-        updateHighlightAndScroll(true);
-        if (isPlaying) {
-          startSpeakingFromCurrent();
-        }
+        saveState(); updateHighlightAndScroll(true); if (isPlaying) startSpeakingFromCurrent();
       });
-
-      btnNext.addEventListener('click', () => {
-        if (state.paragraphs.length === 0) return;
+      $('btn-next').addEventListener('click', () => {
+        if (!state.paragraphs.length) return;
         state.currentIndex = Math.min(state.paragraphs.length - 1, state.currentIndex + 1);
-        saveState();
-        updateHighlightAndScroll(true);
-        if (isPlaying) {
-          startSpeakingFromCurrent();
-        }
+        saveState(); updateHighlightAndScroll(true); if (isPlaying) startSpeakingFromCurrent();
       });
 
-      // 設定面板
-      btnOpenSettings.addEventListener('click', () => {
-        populateVoices();
-        settingsOverlay.classList.add('open');
+      $('btn-open-settings').addEventListener('click', openSettings);
+      $('btn-replace-key').addEventListener('click', () => {
+        forceShowKeyInput = true;
+        geminiApiKeyInput.value = state.geminiApiKey;
+        syncKeyVisibility();
+        geminiApiKeyInput.focus();
+      });
+      $('btn-toggle-advanced').addEventListener('click', () => {
+        advancedOpen = !advancedOpen;
+        applySettingsUI();
       });
 
-      btnCloseSettings.addEventListener('click', () => {
+      function closeSettings() {
+        commitApiKeyFromInput();
         settingsOverlay.classList.remove('open');
-      });
+      }
+      $('btn-close-settings').addEventListener('click', closeSettings);
+      settingsOverlay.addEventListener('click', (e) => { if (e.target === settingsOverlay) closeSettings(); });
 
-      settingsOverlay.addEventListener('click', (e) => {
-        if (e.target === settingsOverlay) {
-          settingsOverlay.classList.remove('open');
-        }
-      });
+      uiLangSelect.addEventListener('change', () => { state.uiLang = uiLangSelect.value === 'zh-TW' ? 'zh-TW' : 'en'; applyLanguageUI(); saveState(); });
+      engineSelect.addEventListener('change', () => { state.engine = engineSelect.value; applySettingsUI(); saveState(); if (isPlaying) startSpeakingFromCurrent(); });
+      geminiApiKeyInput.addEventListener('change', commitApiKeyFromInput);
+      geminiModelSelect.addEventListener('change', () => { state.geminiModel = geminiModelSelect.value; saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
+      geminiVoiceSelect.addEventListener('change', () => { state.geminiVoice = geminiVoiceSelect.value; saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
 
-      rateOptions.forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.rate = parseFloat(btn.dataset.rate);
-          applySettingsUI();
-          saveState();
-          if (isPlaying) {
-            startSpeakingFromCurrent();
-          }
-        });
-      });
+      rateOptions.forEach(btn => btn.addEventListener('click', () => {
+        state.rate = parseFloat(btn.dataset.rate); applySettingsUI(); saveState();
+        if (currentAudio) currentAudio.playbackRate = state.rate;
+        if (isPlaying && state.engine === 'browser') startSpeakingFromCurrent();
+      }));
+      fontOptions.forEach(btn => btn.addEventListener('click', () => { state.fontSize = btn.dataset.size; applySettingsUI(); saveState(); }));
+      bgColorSwatches.forEach(btn => btn.addEventListener('click', () => { state.bgColor = btn.dataset.bg; applySettingsUI(); saveState(); }));
+      bgPatternBtns.forEach(btn => btn.addEventListener('click', () => { state.bgPattern = btn.dataset.pattern; applySettingsUI(); saveState(); }));
+      voiceSelect.addEventListener('change', () => { state.voiceURI = voiceSelect.value; saveState(); if (isPlaying && state.engine === 'browser') startSpeakingFromCurrent(); });
 
-      fontOptions.forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.fontSize = btn.dataset.size;
-          applySettingsUI();
-          saveState();
-        });
-      });
-
-      voiceSelect.addEventListener('change', () => {
-        state.voiceURI = voiceSelect.value;
-        saveState();
-        if (isPlaying) {
-          startSpeakingFromCurrent();
-        }
-      });
-
-      btnThemeDark.addEventListener('click', () => {
-        state.darkMode = true;
-        applySettingsUI();
-        saveState();
-      });
-
-      btnThemeLight.addEventListener('click', () => {
-        state.darkMode = false;
-        applySettingsUI();
-        saveState();
-      });
-
-      // 初始化
       loadState();
       applySettingsUI();
       populateVoices();
-
       if (state.rawText) {
         state.paragraphs = splitTextIntoParagraphs(state.rawText);
         renderParagraphs();
