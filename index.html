@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="小說朗讀器" />
+  <title>長文小說語音朗讀器</title>
+  <style>
+    :root {
+      --bg-color: #121212;
+      --surface-color: #1e1e1e;
+      --surface-elevated: #2a2a2a;
+      --text-color: #e0e0e0;
+      --text-muted: #9a9a9a;
+      --accent-color: #4f9cf9;
+      --accent-text: #ffffff;
+      --highlight-bg: rgba(79, 156, 249, 0.22);
+      --highlight-border: #4f9cf9;
+      --border-color: #333333;
+      --font-size: 19px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+
+    body.light-mode {
+      --bg-color: #f7f5f0;
+      --surface-color: #ffffff;
+      --surface-elevated: #eceae4;
+      --text-color: #222222;
+      --text-muted: #666666;
+      --accent-color: #0066cc;
+      --highlight-bg: rgba(0, 102, 204, 0.12);
+      --highlight-border: #0066cc;
+      --border-color: #dcdad3;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      overscroll-behavior-y: none;
+      height: 100%;
+    }
+
+    /* 頂部導覽列 */
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      background-color: var(--surface-color);
+      border-bottom: 1px solid var(--border-color);
+      padding: calc(10px + var(--safe-top)) 14px 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .header-title {
+      font-size: 16px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-small {
+      background-color: var(--surface-elevated);
+      color: var(--text-color);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-small:active {
+      opacity: 0.7;
+    }
+
+    /* 主內容區 */
+    main {
+      padding-top: calc(64px + var(--safe-top));
+      padding-bottom: calc(140px + var(--safe-bottom));
+      padding-left: 16px;
+      padding-right: 16px;
+      max-width: 720px;
+      margin: 0 auto;
+      min-height: 100vh;
+    }
+
+    /* 編輯/輸入檢視 */
+    #editor-view {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    #editor-view.active {
+      display: flex;
+    }
+
+    textarea#novel-input {
+      width: 100%;
+      height: 55vh;
+      background-color: var(--surface-color);
+      color: var(--text-color);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 16px;
+      line-height: 1.6;
+      resize: none;
+      outline: none;
+    }
+
+    .editor-btn-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn-primary {
+      flex: 1;
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      border: none;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary {
+      background-color: var(--surface-elevated);
+      color: var(--text-color);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    /* 閱讀檢視 */
+    #reader-view {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #reader-view.active {
+      display: flex;
+    }
+
+    .progress-info {
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: center;
+      margin-bottom: 6px;
+    }
+
+    .paragraph-item {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border-left: 4px solid transparent;
+      font-size: var(--font-size);
+      line-height: 1.75;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+      word-break: break-word;
+    }
+
+    .paragraph-item.active {
+      background-color: var(--highlight-bg);
+      border-left-color: var(--highlight-border);
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 40px 20px;
+      line-height: 1.6;
+    }
+
+    /* 底部設定面板 (Modal Drawer) */
+    #settings-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background-color: rgba(0, 0, 0, 0.55);
+      z-index: 200;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    #settings-overlay.open {
+      display: flex;
+    }
+
+    #settings-panel {
+      width: 100%;
+      max-width: 720px;
+      background-color: var(--surface-color);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      padding: 20px 18px calc(24px + var(--safe-bottom)) 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+
+    .settings-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .settings-label {
+      font-size: 14px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .option-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .option-btn {
+      flex: 1;
+      min-width: 52px;
+      padding: 10px 8px;
+      background-color: var(--surface-elevated);
+      color: var(--text-color);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .option-btn.selected {
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      border-color: var(--accent-color);
+    }
+
+    select#voice-select {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+      background-color: var(--surface-elevated);
+      color: var(--text-color);
+      font-size: 15px;
+    }
+
+    /* 底部固定超大控制列 */
+    #player-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 150;
+      background-color: var(--surface-color);
+      border-top: 1px solid var(--border-color);
+      padding: 12px 16px calc(14px + var(--safe-bottom)) 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .ctrl-btn {
+      height: 58px;
+      border-radius: 16px;
+      border: 1px solid var(--border-color);
+      background-color: var(--surface-elevated);
+      color: var(--text-color);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.96);
+    }
+
+    .ctrl-nav {
+      flex: 1;
+    }
+
+    .ctrl-play {
+      flex: 2;
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      border: none;
+      font-size: 19px;
+      font-weight: 700;
+    }
+
+    .toast {
+      position: fixed;
+      top: calc(74px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: rgba(40, 40, 40, 0.92);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 20px;
+      font-size: 14px;
+      z-index: 300;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-title">📖 小說語音朗讀器</div>
+    <div class="header-actions">
+      <button class="btn-small" id="btn-toggle-edit">編輯／貼上</button>
+      <button class="btn-small" id="btn-open-settings">設定</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 編輯 / 輸入模式 -->
+    <section id="editor-view">
+      <textarea id="novel-input" placeholder="請在這裡貼上小說內文…&#10;載入後會自動依換行或句號分段。"></textarea>
+      <div class="editor-btn-row">
+        <button class="btn-primary" id="btn-paste-load">📋 一鍵貼上並載入</button>
+        <button class="btn-secondary" id="btn-load-text">僅載入文字</button>
+      </div>
+      <div class="editor-btn-row">
+        <button class="btn-secondary" style="flex:1;" id="btn-clear-text">清空內容</button>
+        <button class="btn-secondary" style="flex:1;" id="btn-cancel-edit">返回閱讀</button>
+      </div>
+    </section>
+
+    <!-- 閱讀模式 -->
+    <section id="reader-view" class="active">
+      <div class="progress-info" id="progress-info">尚未載入小說</div>
+      <div id="paragraphs-container">
+        <div class="empty-state">
+          請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>
+          或點擊「一鍵貼上並載入」開始聽書。
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部固定控制列 -->
+  <div id="player-bar">
+    <button class="ctrl-btn ctrl-nav" id="btn-prev">⏮ 上一段</button>
+    <button class="ctrl-btn ctrl-play" id="btn-play-pause">▶ 播放</button>
+    <button class="ctrl-btn ctrl-nav" id="btn-next">下一段 ⏭</button>
+  </div>
+
+  <!-- 設定面板 -->
+  <div id="settings-overlay">
+    <div id="settings-panel">
+      <div class="settings-group">
+        <div class="settings-label">朗讀語速</div>
+        <div class="option-row" id="rate-options">
+          <button class="option-btn" data-rate="0.8">0.8x</button>
+          <button class="option-btn" data-rate="1.0">1.0x</button>
+          <button class="option-btn" data-rate="1.25">1.25x</button>
+          <button class="option-btn" data-rate="1.5">1.5x</button>
+          <button class="option-btn" data-rate="2.0">2.0x</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-label">語音選擇（優先繁體中文 zh-TW）</div>
+        <select id="voice-select">
+          <option value="">系統預設語音</option>
+        </select>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-label">字體大小</div>
+        <div class="option-row" id="font-options">
+          <button class="option-btn" data-size="16px">小</button>
+          <button class="option-btn" data-size="19px">中</button>
+          <button class="option-btn" data-size="22px">大</button>
+          <button class="option-btn" data-size="26px">特大</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-label">外觀模式</div>
+        <div class="option-row">
+          <button class="option-btn" id="btn-theme-dark">🌙 深色護眼</button>
+          <button class="option-btn" id="btn-theme-light">☀️ 淺色紙感</button>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="btn-close-settings">完成設定</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'ios_novel_tts_reader_v1';
+      const synth = window.speechSynthesis;
+
+      // 狀態管理
+      let state = {
+        rawText: '',
+        paragraphs: [],
+        currentIndex: 0,
+        rate: 1.0,
+        voiceURI: '',
+        fontSize: '19px',
+        darkMode: true
+      };
+
+      let isPlaying = false;
+      let isManualCancel = false;
+      let voices = [];
+      let currentUtterance = null;
+
+      // DOM 元素
+      const editorView = document.getElementById('editor-view');
+      const readerView = document.getElementById('reader-view');
+      const novelInput = document.getElementById('novel-input');
+      const paragraphsContainer = document.getElementById('paragraphs-container');
+      const progressInfo = document.getElementById('progress-info');
+
+      const btnToggleEdit = document.getElementById('btn-toggle-edit');
+      const btnOpenSettings = document.getElementById('btn-open-settings');
+      const btnCloseSettings = document.getElementById('btn-close-settings');
+      const settingsOverlay = document.getElementById('settings-overlay');
+
+      const btnPasteLoad = document.getElementById('btn-paste-load');
+      const btnLoadText = document.getElementById('btn-load-text');
+      const btnClearText = document.getElementById('btn-clear-text');
+      const btnCancelEdit = document.getElementById('btn-cancel-edit');
+
+      const btnPrev = document.getElementById('btn-prev');
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      const btnNext = document.getElementById('btn-next');
+
+      const rateOptions = document.querySelectorAll('#rate-options .option-btn');
+      const fontOptions = document.querySelectorAll('#font-options .option-btn');
+      const voiceSelect = document.getElementById('voice-select');
+      const btnThemeDark = document.getElementById('btn-theme-dark');
+      const btnThemeLight = document.getElementById('btn-theme-light');
+      const toastEl = document.getElementById('toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        setTimeout(() => toastEl.classList.remove('show'), 2000);
+      }
+
+      // 儲存與讀取 localStorage
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            rawText: state.rawText,
+            currentIndex: state.currentIndex,
+            rate: state.rate,
+            voiceURI: state.voiceURI,
+            fontSize: state.fontSize,
+            darkMode: state.darkMode
+          }));
+        } catch (e) {
+          console.warn('localStorage 儲存失敗', e);
+        }
+      }
+
+      function loadState() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            state.rawText = parsed.rawText || '';
+            state.currentIndex = Number.isInteger(parsed.currentIndex) ? parsed.currentIndex : 0;
+            state.rate = parsed.rate || 1.0;
+            state.voiceURI = parsed.voiceURI || '';
+            state.fontSize = parsed.fontSize || '19px';
+            state.darkMode = typeof parsed.darkMode === 'boolean' ? parsed.darkMode : true;
+          }
+        } catch (e) {
+          console.warn('localStorage 讀取失敗', e);
+        }
+      }
+
+      // 自動分段：先依換行，若單段過長（超過 120 字）再依句號切分，防止 iOS 卡死
+      function splitTextIntoParagraphs(text) {
+        if (!text || !text.trim()) return [];
+        const lines = text.split(/\r?\n+/);
+        const result = [];
+
+        for (let line of lines) {
+          line = line.trim();
+          if (!line) continue;
+
+          if (line.length <= 120) {
+            result.push(line);
+          } else {
+            // 依句號、驚嘆號、問號切分並保留標點
+            const sentences = line.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [line];
+            let buffer = '';
+            for (const s of sentences) {
+              if ((buffer + s).length > 120 && buffer.length > 0) {
+                result.push(buffer.trim());
+                buffer = s;
+              } else {
+                buffer += s;
+              }
+            }
+            if (buffer.trim()) result.push(buffer.trim());
+          }
+        }
+        return result;
+      }
+
+      // 渲染段落列表
+      function renderParagraphs() {
+        paragraphsContainer.innerHTML = '';
+        if (state.paragraphs.length === 0) {
+          paragraphsContainer.innerHTML = `
+            <div class="empty-state">
+              請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>
+              或點擊「一鍵貼上並載入」開始聽書。
+            </div>`;
+          progressInfo.textContent = '尚未載入小說';
+          return;
+        }
+
+        if (state.currentIndex >= state.paragraphs.length) {
+          state.currentIndex = state.paragraphs.length - 1;
+        }
+        if (state.currentIndex < 0) state.currentIndex = 0;
+
+        const frag = document.createDocumentFragment();
+        state.paragraphs.forEach((pText, idx) => {
+          const div = document.createElement('div');
+          div.className = 'paragraph-item' + (idx === state.currentIndex ? ' active' : '');
+          div.dataset.index = idx;
+          div.textContent = pText;
+          div.addEventListener('click', () => {
+            state.currentIndex = idx;
+            saveState();
+            updateHighlightAndScroll(true);
+            startSpeakingFromCurrent();
+          });
+          frag.appendChild(div);
+        });
+        paragraphsContainer.appendChild(frag);
+        updateProgressText();
+      }
+
+      function updateProgressText() {
+        if (state.paragraphs.length === 0) {
+          progressInfo.textContent = '尚未載入小說';
+        } else {
+          progressInfo.textContent = `第 ${state.currentIndex + 1} / ${state.paragraphs.length} 段`;
+        }
+      }
+
+      function updateHighlightAndScroll(smooth = true) {
+        const items = paragraphsContainer.querySelectorAll('.paragraph-item');
+        items.forEach((el, idx) => {
+          if (idx === state.currentIndex) {
+            el.classList.add('active');
+            el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+          } else {
+            el.classList.remove('active');
+          }
+        });
+        updateProgressText();
+      }
+
+      // 語音列表載入（優先繁體中文 zh-TW）
+      function populateVoices() {
+        voices = synth.getVoices();
+        if (!voices || voices.length === 0) return;
+
+        // 排序：zh-TW > zh-HK > 其他 zh > 其他語言
+        const sorted = [...voices].sort((a, b) => {
+          const score = (v) => {
+            const lang = (v.lang || '').toLowerCase();
+            if (lang.includes('zh-tw') || lang.includes('zh_tw')) return 3;
+            if (lang.includes('zh-hk') || lang.includes('zh_hk')) return 2;
+            if (lang.startsWith('zh')) return 1;
+            return 0;
+          };
+          return score(b) - score(a);
+        });
+
+        voiceSelect.innerHTML = '';
+        sorted.forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v.voiceURI;
+          opt.textContent = `${v.name} (${v.lang})`;
+          voiceSelect.appendChild(opt);
+        });
+
+        // 若尚未設定，預設選第一個繁體中文語音
+        if (state.voiceURI && sorted.some(v => v.voiceURI === state.voiceURI)) {
+          voiceSelect.value = state.voiceURI;
+        } else if (sorted.length > 0) {
+          state.voiceURI = sorted[0].voiceURI;
+          voiceSelect.value = state.voiceURI;
+        }
+      }
+
+      if (synth.onvoiceschanged !== undefined) {
+        synth.onvoiceschanged = populateVoices;
+      }
+
+      // 停止並重置播放狀態（不重置 currentIndex）
+      function stopSpeechOnly() {
+        isManualCancel = true;
+        if (synth.speaking || synth.pending) {
+          synth.cancel();
+        }
+        currentUtterance = null;
+      }
+
+      function updatePlayButtonUI() {
+        if (isPlaying) {
+          btnPlayPause.textContent = '⏸ 暫停';
+        } else {
+          btnPlayPause.textContent = '▶ 播放';
+        }
+      }
+
+      // 核心朗讀：以單一段落為單位逐段朗讀，避免 iOS 長文卡死
+      function startSpeakingFromCurrent() {
+        if (state.paragraphs.length === 0) {
+          showToast('請先載入小說內容');
+          return;
+        }
+        if (state.currentIndex >= state.paragraphs.length) {
+          state.currentIndex = 0;
+        }
+
+        stopSpeechOnly();
+        isPlaying = true;
+        updatePlayButtonUI();
+        updateHighlightAndScroll(true);
+
+        // 稍微延遲給 iOS Safari 清空前一個語音佇列的緩衝時間
+        setTimeout(() => {
+          speakCurrentParagraph();
+        }, 60);
+      }
+
+      function speakCurrentParagraph() {
+        if (!isPlaying || state.currentIndex >= state.paragraphs.length) {
+          isPlaying = false;
+          updatePlayButtonUI();
+          return;
+        }
+
+        const text = state.paragraphs[state.currentIndex];
+        const utter = new SpeechSynthesisUtterance(text);
+        currentUtterance = utter;
+
+        utter.rate = state.rate;
+        utter.lang = 'zh-TW';
+
+        if (state.voiceURI) {
+          const selectedVoice = voices.find(v => v.voiceURI === state.voiceURI);
+          if (selectedVoice) utter.voice = selectedVoice;
+        }
+
+        isManualCancel = false;
+
+        utter.onend = () => {
+          if (isManualCancel || !isPlaying) return;
+          if (state.currentIndex < state.paragraphs.length - 1) {
+            state.currentIndex += 1;
+            saveState();
+            updateHighlightAndScroll(true);
+            speakCurrentParagraph();
+          } else {
+            isPlaying = false;
+            updatePlayButtonUI();
+            showToast('已朗讀完畢');
+          }
+        };
+
+        utter.onerror = (e) => {
+          if (isManualCancel) return;
+          console.warn('TTS 錯誤:', e);
+          isPlaying = false;
+          updatePlayButtonUI();
+        };
+
+        try {
+          synth.speak(utter);
+        } catch (err) {
+          console.warn('speak 呼叫失敗:', err);
+          isPlaying = false;
+          updatePlayButtonUI();
+        }
+      }
+
+      function pauseReading() {
+        isPlaying = false;
+        stopSpeechOnly();
+        updatePlayButtonUI();
+        saveState();
+      }
+
+      // 切換視圖
+      function showEditor() {
+        pauseReading();
+        novelInput.value = state.rawText;
+        readerView.classList.remove('active');
+        editorView.classList.add('active');
+      }
+
+      function showReader() {
+        editorView.classList.remove('active');
+        readerView.classList.add('active');
+      }
+
+      function applySettingsUI() {
+        document.documentElement.style.setProperty('--font-size', state.fontSize);
+        if (state.darkMode) {
+          document.body.classList.remove('light-mode');
+          btnThemeDark.classList.add('selected');
+          btnThemeLight.classList.remove('selected');
+        } else {
+          document.body.classList.add('light-mode');
+          btnThemeLight.classList.add('selected');
+          btnThemeDark.classList.remove('selected');
+        }
+
+        rateOptions.forEach(btn => {
+          btn.classList.toggle('selected', parseFloat(btn.dataset.rate) === state.rate);
+        });
+
+        fontOptions.forEach(btn => {
+          btn.classList.toggle('selected', btn.dataset.size === state.fontSize);
+        });
+      }
+
+      function loadNovelFromString(text, resetIndex = true) {
+        state.rawText = text;
+        state.paragraphs = splitTextIntoParagraphs(text);
+        if (resetIndex) state.currentIndex = 0;
+        saveState();
+        renderParagraphs();
+        showReader();
+        updateHighlightAndScroll(false);
+      }
+
+      // 事件綁定
+      btnToggleEdit.addEventListener('click', () => {
+        if (editorView.classList.contains('active')) {
+          showReader();
+        } else {
+          showEditor();
+        }
+      });
+
+      btnCancelEdit.addEventListener('click', showReader);
+
+      btnPasteLoad.addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            const clipText = await navigator.clipboard.readText();
+            if (clipText && clipText.trim()) {
+              novelInput.value = clipText;
+              loadNovelFromString(clipText, true);
+              showToast('已貼上並載入');
+              return;
+            }
+          }
+        } catch (e) {
+          // iOS Safari 權限拒絕時改讀輸入框
+        }
+        if (novelInput.value.trim()) {
+          loadNovelFromString(novelInput.value, true);
+          showToast('已載入輸入框內容');
+        } else {
+          showToast('請長按輸入框手動貼上文字');
+        }
+      });
+
+      btnLoadText.addEventListener('click', () => {
+        if (!novelInput.value.trim()) {
+          showToast('請先輸入小說文字');
+          return;
+        }
+        loadNovelFromString(novelInput.value, true);
+        showToast('已載入');
+      });
+
+      btnClearText.addEventListener('click', () => {
+        novelInput.value = '';
+        novelInput.focus();
+      });
+
+      // 底部控制列
+      btnPlayPause.addEventListener('click', () => {
+        if (isPlaying) {
+          pauseReading();
+        } else {
+          startSpeakingFromCurrent();
+        }
+      });
+
+      btnPrev.addEventListener('click', () => {
+        if (state.paragraphs.length === 0) return;
+        state.currentIndex = Math.max(0, state.currentIndex - 1);
+        saveState();
+        updateHighlightAndScroll(true);
+        if (isPlaying) {
+          startSpeakingFromCurrent();
+        }
+      });
+
+      btnNext.addEventListener('click', () => {
+        if (state.paragraphs.length === 0) return;
+        state.currentIndex = Math.min(state.paragraphs.length - 1, state.currentIndex + 1);
+        saveState();
+        updateHighlightAndScroll(true);
+        if (isPlaying) {
+          startSpeakingFromCurrent();
+        }
+      });
+
+      // 設定面板
+      btnOpenSettings.addEventListener('click', () => {
+        populateVoices();
+        settingsOverlay.classList.add('open');
+      });
+
+      btnCloseSettings.addEventListener('click', () => {
+        settingsOverlay.classList.remove('open');
+      });
+
+      settingsOverlay.addEventListener('click', (e) => {
+        if (e.target === settingsOverlay) {
+          settingsOverlay.classList.remove('open');
+        }
+      });
+
+      rateOptions.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.rate = parseFloat(btn.dataset.rate);
+          applySettingsUI();
+          saveState();
+          if (isPlaying) {
+            startSpeakingFromCurrent();
+          }
+        });
+      });
+
+      fontOptions.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.fontSize = btn.dataset.size;
+          applySettingsUI();
+          saveState();
+        });
+      });
+
+      voiceSelect.addEventListener('change', () => {
+        state.voiceURI = voiceSelect.value;
+        saveState();
+        if (isPlaying) {
+          startSpeakingFromCurrent();
+        }
+      });
+
+      btnThemeDark.addEventListener('click', () => {
+        state.darkMode = true;
+        applySettingsUI();
+        saveState();
+      });
+
+      btnThemeLight.addEventListener('click', () => {
+        state.darkMode = false;
+        applySettingsUI();
+        saveState();
+      });
+
+      // 初始化
+      loadState();
+      applySettingsUI();
+      populateVoices();
+
+      if (state.rawText) {
+        state.paragraphs = splitTextIntoParagraphs(state.rawText);
+        renderParagraphs();
+        setTimeout(() => updateHighlightAndScroll(false), 150);
+      } else {
+        showEditor();
+      }
+    })();
+  </script>
+</body>
+</html>
