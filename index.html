@@ -217,7 +217,7 @@
       line-height: 1.6;
     }
 
-    #settings-overlay, #chapters-overlay {
+    #settings-overlay, #chapters-overlay, #shelf-overlay {
       display: none;
       position: fixed;
       inset: 0;
@@ -227,9 +227,9 @@
       justify-content: center;
     }
 
-    #settings-overlay.open, #chapters-overlay.open { display: flex; }
+    #settings-overlay.open, #chapters-overlay.open, #shelf-overlay.open { display: flex; }
 
-    #settings-panel, #chapters-panel {
+    #settings-panel, #chapters-panel, #shelf-panel {
       width: 100%;
       max-width: 720px;
       background-color: var(--surface-color);
@@ -456,6 +456,7 @@
   <header>
     <div class="header-title" id="header-title">📖 Novel Voice Reader</div>
     <div class="header-actions">
+      <button class="btn-small" id="btn-open-shelf">Bookshelf</button>
       <button class="btn-small" id="btn-open-chapters">Chapters</button>
       <button class="btn-small" id="btn-toggle-edit">Edit / Paste</button>
       <button class="btn-small" id="btn-open-settings">Settings</button>
@@ -469,11 +470,12 @@
         <button class="btn-primary" id="btn-paste-load">📋 Paste &amp; Load</button>
         <label class="btn-secondary" style="flex:1; cursor:pointer;" id="btn-import-file">
           📁 Import .txt / .md / .docx
-          <input type="file" id="novel-file-input" accept=".txt,.md,.text,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none;" />
+          <input type="file" id="novel-file-input" accept=".txt,.md,.text,.docx,.json,text/plain,text/markdown,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none;" />
         </label>
       </div>
       <div class="editor-btn-row">
         <button class="btn-secondary" style="flex:1;" id="btn-load-text">Load Text</button>
+        <button class="btn-secondary" style="flex:1;" id="btn-export-json">Export JSON</button>
         <button class="btn-secondary" style="flex:1;" id="btn-clear-text">Clear</button>
         <button class="btn-secondary" style="flex:1;" id="btn-cancel-edit">Back to Reader</button>
       </div>
@@ -499,6 +501,21 @@
       </div>
       <input type="search" class="chapter-search" id="chapter-search" placeholder="Search chapter..." />
       <div class="chapter-list" id="chapter-list"></div>
+    </div>
+  </div>
+
+  <div id="shelf-overlay">
+    <div id="shelf-panel">
+      <div class="drawer-header">
+        <div class="drawer-title" id="shelf-title">Bookshelf</div>
+        <button class="btn-small" id="btn-close-shelf">Close</button>
+      </div>
+      <div class="settings-hint" id="shelf-hint">All loaded books and their translations are auto-saved locally.</div>
+      <div class="option-row">
+        <button class="btn-small" style="flex:1;" id="btn-shelf-export-cur">Export Current (.json)</button>
+        <button class="btn-small" id="btn-shelf-clear-all">Clear All</button>
+      </div>
+      <div class="chapter-list" id="shelf-list"></div>
     </div>
   </div>
 
@@ -658,6 +675,12 @@
       const I18N = {
         en: {
           docTitle: 'Novel Voice Reader', headerTitle: '📖 Novel Voice Reader',
+          shelfBtn: 'Shelf', shelfTitle: 'Bookshelf', shelfHint: 'All loaded books and their translations are auto-saved locally (IndexedDB).',
+          shelfEmpty: 'No saved books yet. Load text or import a file to add it to your bookshelf.',
+          shelfExportCur: 'Export Current (.json)', shelfClearAll: 'Clear All',
+          shelfDelete: 'Delete', shelfCurrentBadge: 'Reading',
+          exportJsonBtn: 'Export JSON', toastExported: 'Exported JSON backup',
+          toastJsonLoaded: (n) => `Restored ${n} translations (no re-translate needed)`,
           chaptersBtn: 'Chapters', chaptersTitle: 'Chapters', closeBtn: 'Close',
           chapterSearchPlaceholder: 'Search chapter...',
           noChapters: 'No chapter headings detected in this text.',
@@ -712,6 +735,12 @@
         },
         'zh-TW': {
           docTitle: '長文小說語音朗讀器', headerTitle: '📖 小說語音朗讀器',
+          shelfBtn: '書櫃', shelfTitle: '我的書櫃', shelfHint: '所有讀過的小說、翻譯與進度都會自動保存在本機 (IndexedDB)。',
+          shelfEmpty: '書櫃目前是空的，載入文字或匯入檔案後會自動加入書櫃。',
+          shelfExportCur: '匯出目前書籍 (.json)', shelfClearAll: '清空書櫃',
+          shelfDelete: '刪除', shelfCurrentBadge: '閱讀中',
+          exportJsonBtn: '匯出 JSON', toastExported: '已匯出 JSON 雙語備份檔',
+          toastJsonLoaded: (n) => `已還原 ${n} 段譯文（不會重複翻譯）`,
           chaptersBtn: '目錄', chaptersTitle: '章節目錄', closeBtn: '關閉',
           chapterSearchPlaceholder: '搜尋章節關鍵字…',
           noChapters: '這份內容沒有偵測到章節標題。',
@@ -932,6 +961,7 @@
             if (currentRunId !== translateRunId) return;
             transEl.textContent = translated;
             transEl.dataset.done = '1';
+            saveCurrentBookToShelf();
           } catch (_) {
             if (currentRunId !== translateRunId) return;
             transEl.textContent = '（此段翻譯暫時失敗）';
@@ -945,6 +975,185 @@
           updateProgressText(' · 翻譯完成');
           showToast(`全文翻譯完成（共 ${total} 段）`);
         }
+      }
+
+
+      // ===== 本機書櫃 (IndexedDB) + 自動儲存譯文 =====
+      const DB_NAME = 'EasyReaderBookshelfDB';
+      const DB_STORE = 'books';
+      let currentBookId = '';
+
+      function openShelfDB() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) return reject(new Error('IndexedDB unsupported'));
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(DB_STORE)) {
+              db.createObjectStore(DB_STORE, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function computeBookId(text) {
+        const clean = (text || '').trim();
+        let h = 0;
+        const sample = clean.slice(0, 500) + '|' + clean.length;
+        for (let i = 0; i < sample.length; i++) {
+          h = ((h << 5) - h + sample.charCodeAt(i)) | 0;
+        }
+        return 'book_' + Math.abs(h).toString(36) + '_' + clean.length;
+      }
+
+      function inferBookTitle(text, fallbackName = '') {
+        if (fallbackName) return fallbackName.replace(/\.(txt|md|docx|json)$/i, '');
+        const firstLine = (text || '').split(/\r?\n/).map(l => l.trim()).find(Boolean) || '';
+        return firstLine.slice(0, 32) || 'Untitled Book';
+      }
+
+      async function saveCurrentBookToShelf(titleOverride = '') {
+        if (!state.rawText || !state.rawText.trim()) return;
+        const id = currentBookId || computeBookId(state.rawText);
+        currentBookId = id;
+        const translationsObj = {};
+        translationCache.forEach((v, k) => { translationsObj[k] = v; });
+        const record = {
+          id,
+          title: titleOverride || inferBookTitle(state.rawText),
+          rawText: state.rawText,
+          currentIndex: state.currentIndex,
+          translations: translationsObj,
+          transCount: Object.keys(translationsObj).length,
+          updatedAt: Date.now()
+        };
+        try {
+          const db = await openShelfDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            tx.objectStore(DB_STORE).put(record);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (_) {}
+      }
+
+      async function listShelfBooks() {
+        try {
+          const db = await openShelfDB();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readonly');
+            const req = tx.objectStore(DB_STORE).getAll();
+            req.onsuccess = () => {
+              const items = req.result || [];
+              items.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+              resolve(items);
+            };
+            req.onerror = () => reject(req.error);
+          });
+        } catch (_) {
+          return [];
+        }
+      }
+
+      async function deleteShelfBook(id) {
+        try {
+          const db = await openShelfDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            tx.objectStore(DB_STORE).delete(id);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (_) {}
+      }
+
+      async function clearShelfBooks() {
+        try {
+          const db = await openShelfDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            tx.objectStore(DB_STORE).clear();
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (_) {}
+      }
+
+      async function renderShelfDrawer() {
+        const L = t();
+        const shelfList = $('shelf-list');
+        shelfList.innerHTML = '';
+        const books = await listShelfBooks();
+        if (!books.length) {
+          shelfList.innerHTML = `<div class="empty-state">${L.shelfEmpty}</div>`;
+          return;
+        }
+        books.forEach(book => {
+          const row = document.createElement('div');
+          row.className = 'chapter-item' + (book.id === currentBookId ? ' current' : '');
+          const info = document.createElement('div');
+          info.style.flex = '1';
+          info.style.cursor = 'pointer';
+          const titleEl = document.createElement('div');
+          titleEl.textContent = book.title;
+          const metaEl = document.createElement('div');
+          metaEl.className = 'chapter-meta';
+          const d = new Date(book.updatedAt || Date.now());
+          const dateStr = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+          metaEl.textContent = `${book.transCount ? book.transCount + ' 譯' : '未譯'} · ${dateStr}` + (book.id === currentBookId ? ` · ${L.shelfCurrentBadge}` : '');
+          info.appendChild(titleEl);
+          info.appendChild(metaEl);
+          info.addEventListener('click', () => {
+            currentBookId = book.id;
+            translationCache.clear();
+            if (book.translations) {
+              Object.entries(book.translations).forEach(([k, v]) => translationCache.set(k, v));
+            }
+            state.currentIndex = Number.isInteger(book.currentIndex) ? book.currentIndex : 0;
+            loadNovelFromString(book.rawText, false, book.title);
+            $('shelf-overlay').classList.remove('open');
+          });
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn-small';
+          delBtn.textContent = L.shelfDelete;
+          delBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await deleteShelfBook(book.id);
+            renderShelfDrawer();
+          });
+          row.appendChild(info);
+          row.appendChild(delBtn);
+          shelfList.appendChild(row);
+        });
+      }
+
+      function exportCurrentBookAsJson() {
+        const L = t();
+        if (!state.rawText || !state.rawText.trim()) return showToast(L.toastNoNovel);
+        const translationsObj = {};
+        translationCache.forEach((v, k) => { translationsObj[k] = v; });
+        const payload = {
+          type: 'easyreader_bilingual',
+          version: 1,
+          title: inferBookTitle(state.rawText),
+          exportedAt: new Date().toISOString(),
+          currentIndex: state.currentIndex,
+          rawText: state.rawText,
+          translations: translationsObj
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(payload.title || 'easyreader').replace(/[\\/:*?"<>|]/g, '_')}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(L.toastExported);
       }
 
       function saveState() {
@@ -1035,6 +1244,13 @@
         document.documentElement.lang = state.uiLang === 'zh-TW' ? 'zh-Hant' : 'en';
         document.title = L.docTitle;
         $('header-title').textContent = L.headerTitle;
+        $('btn-open-shelf').textContent = L.shelfBtn;
+        $('shelf-title').textContent = L.shelfTitle;
+        $('btn-close-shelf').textContent = L.closeBtn;
+        $('shelf-hint').textContent = L.shelfHint;
+        $('btn-shelf-export-cur').textContent = L.shelfExportCur;
+        $('btn-shelf-clear-all').textContent = L.shelfClearAll;
+        $('btn-export-json').textContent = L.exportJsonBtn;
         $('btn-open-chapters').textContent = L.chaptersBtn;
         $('chapters-title').textContent = L.chaptersTitle;
         $('btn-close-chapters').textContent = L.closeBtn;
@@ -1661,12 +1877,14 @@
         syncKeyVisibility();
       }
 
-      function loadNovelFromString(text, resetIndex = true) {
+      function loadNovelFromString(text, resetIndex = true, titleOverride = '') {
         state.rawText = text;
+        currentBookId = computeBookId(text);
         state.paragraphs = splitTextIntoParagraphs(text);
         clearAudioCache();
         if (resetIndex) state.currentIndex = 0;
         saveState();
+        saveCurrentBookToShelf(titleOverride);
         renderParagraphs();
         showReader();
         updateHighlightAndScroll(false);
@@ -1767,11 +1985,31 @@
         if (!file) return;
         const L = t();
         try {
+          if (/\.json$/i.test(file.name)) {
+            const rawJson = await file.text();
+            const parsed = JSON.parse(rawJson);
+            novelFileInput.value = '';
+            if (parsed && parsed.type === 'easyreader_bilingual' && parsed.rawText) {
+              translationCache.clear();
+              let restoredCount = 0;
+              if (parsed.translations && typeof parsed.translations === 'object') {
+                Object.entries(parsed.translations).forEach(([k, v]) => {
+                  translationCache.set(k, String(v));
+                  restoredCount += 1;
+                });
+              }
+              state.currentIndex = Number.isInteger(parsed.currentIndex) ? parsed.currentIndex : 0;
+              novelInput.value = parsed.rawText;
+              loadNovelFromString(parsed.rawText, false, parsed.title || file.name);
+              showToast(L.toastJsonLoaded(restoredCount));
+              return;
+            }
+          }
           const text = await decodeTextFile(file);
           novelFileInput.value = '';
           if (!text.trim()) return showToast(L.toastFileEmpty);
           novelInput.value = text;
-          loadNovelFromString(text, true);
+          loadNovelFromString(text, true, file.name);
           showToast(L.toastFileLoaded(file.name));
         } catch (_) {
           novelFileInput.value = '';
@@ -1779,6 +2017,12 @@
         }
       });
 
+      $('btn-open-shelf').addEventListener('click', () => { renderShelfDrawer(); $('shelf-overlay').classList.add('open'); });
+      $('btn-close-shelf').addEventListener('click', () => $('shelf-overlay').classList.remove('open'));
+      $('shelf-overlay').addEventListener('click', (e) => { if (e.target === $('shelf-overlay')) $('shelf-overlay').classList.remove('open'); });
+      $('btn-shelf-export-cur').addEventListener('click', exportCurrentBookAsJson);
+      $('btn-shelf-clear-all').addEventListener('click', async () => { await clearShelfBooks(); renderShelfDrawer(); });
+      $('btn-export-json').addEventListener('click', exportCurrentBookAsJson);
       $('btn-open-chapters').addEventListener('click', openChapters);
       $('btn-close-chapters').addEventListener('click', closeChapters);
       chaptersOverlay.addEventListener('click', (e) => { if (e.target === chaptersOverlay) closeChapters(); });
