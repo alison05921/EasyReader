@@ -441,8 +441,8 @@
       <div class="editor-btn-row">
         <button class="btn-primary" id="btn-paste-load">📋 Paste &amp; Load</button>
         <label class="btn-secondary" style="flex:1; cursor:pointer;" id="btn-import-file">
-          📁 Import .txt / .md
-          <input type="file" id="novel-file-input" accept=".txt,.md,.text,text/plain,text/markdown" style="display:none;" />
+          📁 Import .txt / .md / .docx
+          <input type="file" id="novel-file-input" accept=".txt,.md,.text,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none;" />
         </label>
       </div>
       <div class="editor-btn-row">
@@ -541,13 +541,13 @@
       </div>
 
       <div class="settings-group">
-        <div class="settings-label" id="label-rate">Playback Speed</div>
-        <div class="option-row" id="rate-options">
-          <button class="option-btn" data-rate="0.8">0.8x</button>
-          <button class="option-btn" data-rate="1.0">1.0x</button>
-          <button class="option-btn" data-rate="1.25">1.25x</button>
-          <button class="option-btn" data-rate="1.5">1.5x</button>
-          <button class="option-btn" data-rate="2.0">2.0x</button>
+        <div class="settings-label">
+          <span id="label-rate">Playback Speed</span>
+          <span class="range-value" id="rate-value">1.00x</span>
+        </div>
+        <input type="range" id="rate-range" min="0.2" max="2.5" step="0.05" value="1.0" />
+        <div class="settings-hint" id="hint-rate">
+          0.2x – 2.5x. Some browser voices clamp values outside 0.5x–2.0x.
         </div>
       </div>
 
@@ -604,7 +604,7 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'ios_novel_tts_reader_v10';
+      const STORAGE_KEY = 'ios_novel_tts_reader_v11';
       const PREFETCH_AHEAD = 3;
       const synth = window.speechSynthesis;
 
@@ -624,10 +624,10 @@
           chapterSecFmt: (n) => `Sec ${n}`,
           toggleEdit: 'Edit / Paste', openSettings: 'Settings',
           inputPlaceholder: 'Paste novel text here...\nSmart chunking keeps sentences intact, preserves line breaks, and splits on chapters.',
-          pasteLoad: '📋 Paste & Load', importFile: '📁 Import .txt / .md',
+          pasteLoad: '📋 Paste & Load', importFile: '📁 Import .txt / .md / .docx',
           loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
           noNovel: 'No novel loaded',
-          emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or import a .txt / .md file from Files or Google Drive.',
+          emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or import a .txt / .md / .docx file from Files or Google Drive.',
           prev: '⏮ Prev', next: 'Next ⏭', play: '▶ Play', pause: '⏸ Pause',
           labelUiLang: 'Interface Language', labelEngine: 'Voice Engine',
           optEngineBrowser: 'Browser Built-in Voice (No Key)', optEngineGemini: 'Google AI Studio Voice (API Key)',
@@ -639,7 +639,10 @@
           labelChunkSize: 'Target Chunk Length',
           chunkSizeFmt: (n) => `${n} chars`,
           hintChunkSize: 'Splits cleanly at paragraph or sentence endings around this length.',
-          labelRate: 'Playback Speed', labelFont: 'Font Size',
+          labelRate: 'Playback Speed',
+          rateFmt: (r) => `${r.toFixed(2)}x`,
+          hintRate: '0.2x – 2.5x. Some browser voices clamp values outside 0.5x–2.0x.',
+          labelFont: 'Font Size',
           fontSm: 'S', fontMd: 'M', fontLg: 'L', fontXl: 'XL',
           advancedToggle: (open) => `${open ? '▴' : '▾'} Advanced (Model & Background Image)`,
           labelGeminiModel: 'Gemini TTS Model',
@@ -669,10 +672,10 @@
           chapterSecFmt: (n) => `第 ${n} 段`,
           toggleEdit: '編輯／貼上', openSettings: '設定',
           inputPlaceholder: '請在這裡貼上小說內文…\n系統會智慧分段、避免切斷句子並保留原本換行，遇章節自動分段。',
-          pasteLoad: '📋 一鍵貼上並載入', importFile: '📁 匯入 .txt / .md',
+          pasteLoad: '📋 一鍵貼上並載入', importFile: '📁 匯入 .txt / .md / .docx',
           loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
           noNovel: '尚未載入小說',
-          emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或從「檔案」／Google Drive 匯入 .txt、.md 檔。',
+          emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或從「檔案」／Google Drive 匯入 .txt、.md、.docx 檔。',
           prev: '⏮ 上一段', next: '下一段 ⏭', play: '▶ 播放', pause: '⏸ 暫停',
           labelUiLang: '介面語言', labelEngine: '語音來源（引擎）',
           optEngineBrowser: '瀏覽器內建語音（免 Key）', optEngineGemini: 'Google AI Studio 語音（需自備 API Key）',
@@ -684,7 +687,10 @@
           labelChunkSize: '每段目標字數',
           chunkSizeFmt: (n) => `${n} 字`,
           hintChunkSize: '優先在段落或完整句尾分段，不會從句子中間硬切。',
-          labelRate: '朗讀語速', labelFont: '字體大小',
+          labelRate: '朗讀語速',
+          rateFmt: (r) => `${r.toFixed(2)}x`,
+          hintRate: '0.2x – 2.5x（部分瀏覽器語音會自動限制在 0.5x–2.0x）。',
+          labelFont: '字體大小',
           fontSm: '小', fontMd: '中', fontLg: '大', fontXl: '特大',
           advancedToggle: (open) => `${open ? '▴' : '▾'} 進階選項（模型與背景圖片）`,
           labelGeminiModel: 'Gemini 語音模型',
@@ -752,16 +758,23 @@
       const voiceSelect = $('voice-select');
       const chunkSizeRange = $('chunk-size-range');
       const chunkSizeValue = $('chunk-size-value');
+      const rateRange = $('rate-range');
+      const rateValue = $('rate-value');
       const advancedBox = $('advanced-box');
       const bgImageInput = $('bg-image-input');
       const bgOpacityRange = $('bg-opacity-range');
-      const rateOptions = document.querySelectorAll('#rate-options .option-btn');
       const fontOptions = document.querySelectorAll('#font-options .option-btn');
       const bgColorSwatches = document.querySelectorAll('#bg-color-options .swatch-btn');
       const btnPlayPause = $('btn-play-pause');
       const toastEl = $('toast');
 
       const t = () => I18N[state.uiLang] || I18N.en;
+
+      function clampRate(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return 1.0;
+        return Math.max(0.2, Math.min(2.5, Math.round(n * 20) / 20));
+      }
 
       function showToast(msg) {
         toastEl.textContent = msg;
@@ -791,6 +804,7 @@
       function loadState() {
         try {
           const saved = localStorage.getItem(STORAGE_KEY)
+            || localStorage.getItem('ios_novel_tts_reader_v10')
             || localStorage.getItem('ios_novel_tts_reader_v9')
             || localStorage.getItem('ios_novel_tts_reader_v8')
             || localStorage.getItem('ios_novel_tts_reader_v7')
@@ -810,7 +824,7 @@
             state.geminiVoice = p.geminiVoice || 'Neno';
             state.chunkTarget = (typeof p.chunkTarget === 'number' && p.chunkTarget >= 200 && p.chunkTarget <= 1200)
               ? p.chunkTarget : 600;
-            state.rate = p.rate || 1.0;
+            state.rate = clampRate(p.rate ?? 1.0);
             state.voiceURI = p.voiceURI || '';
             state.fontSize = p.fontSize || '19px';
             state.bgColor = BG_THEMES[p.bgColor] ? p.bgColor : 'dark';
@@ -883,6 +897,9 @@
         chunkSizeValue.textContent = L.chunkSizeFmt(state.chunkTarget);
         $('hint-chunk-size').textContent = L.hintChunkSize;
         $('label-rate').textContent = L.labelRate;
+        rateRange.value = String(state.rate);
+        rateValue.textContent = L.rateFmt(state.rate);
+        $('hint-rate').textContent = L.hintRate;
         $('label-font').textContent = L.labelFont;
         $('font-sm').textContent = L.fontSm; $('font-md').textContent = L.fontMd;
         $('font-lg').textContent = L.fontLg; $('font-xl').textContent = L.fontXl;
@@ -1409,13 +1426,13 @@
         geminiModelSelect.value = state.geminiModel;
         geminiVoiceSelect.value = state.geminiVoice;
         chunkSizeRange.value = String(state.chunkTarget);
+        rateRange.value = String(state.rate);
         applySettingsUI();
         settingsOverlay.classList.add('open');
       }
 
       function applySettingsUI() {
         applyThemeAndBackground();
-        rateOptions.forEach(btn => btn.classList.toggle('selected', parseFloat(btn.dataset.rate) === state.rate));
         fontOptions.forEach(btn => btn.classList.toggle('selected', btn.dataset.size === state.fontSize));
         bgColorSwatches.forEach(btn => btn.classList.toggle('selected', btn.dataset.bg === state.bgColor));
         const isGemini = state.engine === 'gemini';
@@ -1447,7 +1464,81 @@
         saveState(); renderParagraphs(); showReader(); updateHighlightAndScroll(false);
       }
 
+      // ===== 零依賴 .docx (ZIP deflate-raw) 純文字擷取 =====
+      async function inflateRaw(bytes) {
+        if (typeof DecompressionStream !== 'function') {
+          throw new Error('DecompressionStream unsupported');
+        }
+        const ds = new DecompressionStream('deflate-raw');
+        const writer = ds.writable.getWriter();
+        writer.write(bytes);
+        writer.close();
+        const out = await new Response(ds.readable).arrayBuffer();
+        return new Uint8Array(out);
+      }
+
+      function findEndOfCentralDirectory(view) {
+        const minOffset = Math.max(0, view.byteLength - 65557);
+        for (let i = view.byteLength - 22; i >= minOffset; i--) {
+          if (view.getUint32(i, true) === 0x06054b50) return i;
+        }
+        return -1;
+      }
+
+      async function extractDocxPlainText(file) {
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        const view = new DataView(buf);
+        const eocd = findEndOfCentralDirectory(view);
+        if (eocd < 0) throw new Error('Invalid DOCX');
+
+        const cdCount = view.getUint16(eocd + 10, true);
+        let cdOffset = view.getUint32(eocd + 16, true);
+        let xmlBytes = null;
+
+        for (let i = 0; i < cdCount; i++) {
+          if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+          const method = view.getUint16(cdOffset + 10, true);
+          const compSize = view.getUint32(cdOffset + 20, true);
+          const nameLen = view.getUint16(cdOffset + 28, true);
+          const extraLen = view.getUint16(cdOffset + 30, true);
+          const commentLen = view.getUint16(cdOffset + 32, true);
+          const localOffset = view.getUint32(cdOffset + 42, true);
+          const name = new TextDecoder('utf-8').decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+
+          if (name === 'word/document.xml') {
+            const lhNameLen = view.getUint16(localOffset + 26, true);
+            const lhExtraLen = view.getUint16(localOffset + 28, true);
+            const dataStart = localOffset + 30 + lhNameLen + lhExtraLen;
+            const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
+            if (method === 0) xmlBytes = rawSlice;
+            else if (method === 8) xmlBytes = await inflateRaw(rawSlice);
+            else throw new Error('Unsupported DOCX compression');
+            break;
+          }
+          cdOffset += 46 + nameLen + extraLen + commentLen;
+        }
+
+        if (!xmlBytes) throw new Error('document.xml not found');
+        const xmlText = new TextDecoder('utf-8').decode(xmlBytes);
+        const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+        const paragraphs = Array.from(doc.getElementsByTagNameNS('*', 'p'));
+
+        const lines = paragraphs.map(p => {
+          const runs = Array.from(p.getElementsByTagNameNS('*', 't'));
+          const tabs = p.getElementsByTagNameNS('*', 'tab').length;
+          const brs = p.getElementsByTagNameNS('*', 'br').length;
+          const text = runs.map(r => r.textContent || '').join('');
+          return (tabs ? '\t' : '') + text + (brs ? '\n' : '');
+        }).filter(line => line.trim().length > 0);
+
+        return lines.join('\n\n');
+      }
+
       async function decodeTextFile(file) {
+        if (/\.docx$/i.test(file.name)) {
+          return extractDocxPlainText(file);
+        }
         const buf = await file.arrayBuffer();
         const utf8Text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
         const replacementCount = (utf8Text.match(/\uFFFD/g) || []).length;
@@ -1549,11 +1640,19 @@
         }
       });
 
-      rateOptions.forEach(btn => btn.addEventListener('click', () => {
-        state.rate = parseFloat(btn.dataset.rate); applySettingsUI(); saveState();
+      rateRange.addEventListener('input', () => {
+        const val = clampRate(rateRange.value);
+        rateValue.textContent = t().rateFmt(val);
+      });
+      rateRange.addEventListener('change', () => {
+        state.rate = clampRate(rateRange.value);
+        rateRange.value = String(state.rate);
+        rateValue.textContent = t().rateFmt(state.rate);
+        saveState();
         sharedAudio.playbackRate = state.rate;
         if (isPlaying && state.engine === 'browser') startSpeakingFromCurrent();
-      }));
+      });
+
       fontOptions.forEach(btn => btn.addEventListener('click', () => { state.fontSize = btn.dataset.size; applySettingsUI(); saveState(); }));
       bgColorSwatches.forEach(btn => btn.addEventListener('click', () => { state.bgColor = btn.dataset.bg; applySettingsUI(); saveState(); }));
       voiceSelect.addEventListener('change', () => { state.voiceURI = voiceSelect.value; saveState(); if (isPlaying && state.engine === 'browser') startSpeakingFromCurrent(); });
