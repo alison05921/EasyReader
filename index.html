@@ -508,7 +508,7 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'ios_novel_tts_reader_v7';
+      const STORAGE_KEY = 'ios_novel_tts_reader_v8';
       const MIN_CHUNK_CHARS = 500;
       const TARGET_CHUNK_CHARS = 620;
       const MAX_CHUNK_CHARS = 700;
@@ -675,6 +675,7 @@
       function loadState() {
         try {
           const saved = localStorage.getItem(STORAGE_KEY)
+            || localStorage.getItem('ios_novel_tts_reader_v7')
             || localStorage.getItem('ios_novel_tts_reader_v6')
             || localStorage.getItem('ios_novel_tts_reader_v5')
             || localStorage.getItem('ios_novel_tts_reader_v4')
@@ -774,7 +775,6 @@
         if (emptyEl) emptyEl.innerHTML = L.emptyHtml;
       }
 
-      // 章節邊界與分隔線偵測
       function isChapterBoundary(line) {
         const s = line.trim();
         if (!s) return false;
@@ -785,108 +785,70 @@
         return false;
       }
 
-      function splitLongLine(line) {
-        const parts = line.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [line];
+      function splitLongText(text) {
+        const sentences = text.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [text];
         const chunks = [];
         let buf = '';
-        for (const p of parts) {
-          if ((buf + p).length > MAX_CHUNK_CHARS && buf.length >= MIN_CHUNK_CHARS) {
-            chunks.push(buf.trim());
-            buf = p;
-          } else if ((buf + p).length > MAX_CHUNK_CHARS && buf.length > 0) {
-            chunks.push((buf + p).trim());
-            buf = '';
+
+        for (const raw of sentences) {
+          const s = raw.trim();
+          if (!s) continue;
+          if ((buf + s).length <= MAX_CHUNK_CHARS) {
+            buf += (buf ? '\n' : '') + s;
+            if (buf.length >= TARGET_CHUNK_CHARS && /[。！？；!?;」』”’)]$/.test(s)) {
+              chunks.push(buf);
+              buf = '';
+            }
           } else {
-            buf += p;
+            if (buf.length >= MIN_CHUNK_CHARS) {
+              chunks.push(buf);
+              buf = s;
+            } else if (buf) {
+              const combined = buf + '\n' + s;
+              for (let i = 0; i < combined.length; i += MAX_CHUNK_CHARS) {
+                const piece = combined.slice(i, i + MAX_CHUNK_CHARS).trim();
+                if (piece) chunks.push(piece);
+              }
+              buf = '';
+            } else {
+              for (let i = 0; i < s.length; i += MAX_CHUNK_CHARS) {
+                const piece = s.slice(i, i + MAX_CHUNK_CHARS).trim();
+                if (piece) chunks.push(piece);
+              }
+            }
           }
         }
         if (buf.trim()) chunks.push(buf.trim());
         return chunks;
       }
 
-			const MIN_CHUNK_CHARS = 500;
-const TARGET_CHUNK_CHARS = 620;
-const MAX_CHUNK_CHARS = 700;
+      function splitTextIntoParagraphs(text) {
+        if (!text || !text.trim()) return [];
+        const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
+        const sections = [];
+        let currentSection = [];
 
-function isChapterBoundary(line) {
-  const s = line.trim();
-  if (!s) return false;
-  if (/^[-=*─—~]{3,}$/.test(s)) return true;
-  if (/^(第[一二三四五六七八九十百千零〇\d]+[章回節卷部幕篇集]|chapter\s*\d+|part\s*\d+|prologue|epilogue|interlude|楔子|序章|尾聲|番外)\b/i.test(s)) {
-    return true;
-  }
-  return false;
-}
-
-function splitLongText(text) {
-  // 優先在句末標點切分，盡量落在 500-700 字
-  const sentences = text.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [text];
-  const chunks = [];
-  let buf = '';
-
-  for (const raw of sentences) {
-    const s = raw.trim();
-    if (!s) continue;
-    if ((buf + s).length <= MAX_CHUNK_CHARS) {
-      buf += (buf ? '\n' : '') + s;
-      if (buf.length >= TARGET_CHUNK_CHARS && /[。！？；!?;」』”’)]$/.test(s)) {
-        chunks.push(buf);
-        buf = '';
-      }
-    } else {
-      if (buf.length >= MIN_CHUNK_CHARS) {
-        chunks.push(buf);
-        buf = s;
-      } else if (buf) {
-        // 合併後超過 700 但原本不到 500，先硬切在 700 字避免卡死
-        const combined = buf + '\n' + s;
-        for (let i = 0; i < combined.length; i += MAX_CHUNK_CHARS) {
-          const piece = combined.slice(i, i + MAX_CHUNK_CHARS).trim();
-          if (piece) chunks.push(piece);
+        for (const line of lines) {
+          if (isChapterBoundary(line)) {
+            if (currentSection.length) sections.push(currentSection.join('\n'));
+            currentSection = /^[-=*─—~]{3,}$/.test(line) ? [] : [line];
+          } else {
+            currentSection.push(line);
+          }
         }
-        buf = '';
-      } else {
-        for (let i = 0; i < s.length; i += MAX_CHUNK_CHARS) {
-          const piece = s.slice(i, i + MAX_CHUNK_CHARS).trim();
-          if (piece) chunks.push(piece);
+        if (currentSection.length) sections.push(currentSection.join('\n'));
+
+        const result = [];
+        for (const sec of sections) {
+          if (sec.length <= MAX_CHUNK_CHARS) {
+            result.push(sec);
+          } else {
+            result.push(...splitLongText(sec));
+          }
         }
+        return result;
       }
-    }
-  }
-  if (buf.trim()) chunks.push(buf.trim());
-  return chunks;
-}
 
-function splitTextIntoParagraphs(text) {
-  if (!text || !text.trim()) return [];
-  const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
-  const sections = [];
-  let currentSection = [];
-
-  for (const line of lines) {
-    if (isChapterBoundary(line)) {
-      if (currentSection.length) sections.push(currentSection.join('\n'));
-      currentSection = /^[-=*─—~]{3,}$/.test(line) ? [] : [line];
-    } else {
-      currentSection.push(line);
-    }
-  }
-  if (currentSection.length) sections.push(currentSection.join('\n'));
-
-  const result = [];
-  for (const sec of sections) {
-    if (sec.length <= MAX_CHUNK_CHARS) {
-      result.push(sec);
-    } else {
-      result.push(...splitLongText(sec));
-    }
-  }
-  return result;
-}
-
-
-
-			
       function renderParagraphs() {
         const L = t();
         paragraphsContainer.innerHTML = '';
