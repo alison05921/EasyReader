@@ -145,7 +145,7 @@
       cursor: pointer;
     }
 
-    #reader-view { display: none; flex-direction: column; gap: 10px; }
+    #reader-view { display: none; flex-direction: column; gap: 12px; }
     #reader-view.active { display: flex; }
 
     .progress-info {
@@ -156,16 +156,17 @@
     }
 
     .paragraph-item {
-      padding: 12px 14px;
-      border-radius: 10px;
+      padding: 14px 16px;
+      border-radius: 12px;
       border-left: 4px solid transparent;
       font-size: var(--font-size);
-      line-height: 1.75;
+      line-height: 1.8;
       letter-spacing: 0.02em;
       cursor: pointer;
       transition: background-color 0.2s ease, border-color 0.2s ease;
       word-break: break-word;
-      background-color: color-mix(in srgb, var(--surface-color) 72%, transparent);
+      white-space: pre-line;
+      background-color: color-mix(in srgb, var(--surface-color) 76%, transparent);
     }
 
     .paragraph-item.active {
@@ -366,7 +367,7 @@
 
   <main>
     <section id="editor-view">
-      <textarea id="novel-input" placeholder="Paste novel text here...&#10;Chunks are merged up to ~720 chars to reduce API calls."></textarea>
+      <textarea id="novel-input" placeholder="Paste novel text here...&#10;Chunks target 500-700 chars, preserve line breaks, and split on chapters."></textarea>
       <div class="editor-btn-row">
         <button class="btn-primary" id="btn-paste-load">📋 Paste &amp; Load</button>
         <button class="btn-secondary" id="btn-load-text">Load Text</button>
@@ -507,8 +508,10 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'ios_novel_tts_reader_v6';
-      const MAX_CHUNK_CHARS = 720;
+      const STORAGE_KEY = 'ios_novel_tts_reader_v7';
+      const MIN_CHUNK_CHARS = 500;
+      const TARGET_CHUNK_CHARS = 620;
+      const MAX_CHUNK_CHARS = 700;
       const PREFETCH_AHEAD = 3;
       const synth = window.speechSynthesis;
 
@@ -523,7 +526,7 @@
         en: {
           docTitle: 'Novel Voice Reader', headerTitle: '📖 Novel Voice Reader',
           toggleEdit: 'Edit / Paste', openSettings: 'Settings',
-          inputPlaceholder: 'Paste novel text here...\nChunks are merged up to ~720 chars to reduce API calls.',
+          inputPlaceholder: 'Paste novel text here...\nChunks target 500-700 chars, preserve line breaks, and split on chapters.',
           pasteLoad: '📋 Paste & Load', loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
           noNovel: 'No novel loaded',
           emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or tap "Paste & Load" to start listening.',
@@ -543,7 +546,7 @@
           labelBgColor: 'Background Color', labelBgImage: 'Custom Background Image',
           importBg: 'Import Image', removeBg: 'Remove', labelBgOpacity: 'Image Opacity',
           done: 'Done', engineBrowserShort: 'Browser', engineGeminiShort: 'Gemini',
-          progressFmt: (cur, total, eng, suffix) => `Chunk ${cur} / ${total} · ${eng}${suffix}`,
+          progressFmt: (cur, total, eng, suffix) => `Section ${cur} / ${total} · ${eng}${suffix}`,
           prefetching: ' · Prefetching...',
           toastNoNovel: 'Please load novel text first', toastNeedKey: 'Please enter your Google AI Studio API Key',
           toastQuotaExhausted: 'Quota/Key issue detected. Key box reopened in Settings.',
@@ -558,7 +561,7 @@
         'zh-TW': {
           docTitle: '長文小說語音朗讀器', headerTitle: '📖 小說語音朗讀器',
           toggleEdit: '編輯／貼上', openSettings: '設定',
-          inputPlaceholder: '請在這裡貼上小說內文…\n每段約 720 字自動合併，並預載後面 3 段。',
+          inputPlaceholder: '請在這裡貼上小說內文…\n每段約 500–700 字、保留段內換行，遇章節自動分段。',
           pasteLoad: '📋 一鍵貼上並載入', loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
           noNovel: '尚未載入小說',
           emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或點擊「一鍵貼上並載入」開始聽書。',
@@ -672,6 +675,7 @@
       function loadState() {
         try {
           const saved = localStorage.getItem(STORAGE_KEY)
+            || localStorage.getItem('ios_novel_tts_reader_v6')
             || localStorage.getItem('ios_novel_tts_reader_v5')
             || localStorage.getItem('ios_novel_tts_reader_v4')
             || localStorage.getItem('ios_novel_tts_reader_v3');
@@ -770,35 +774,86 @@
         if (emptyEl) emptyEl.innerHTML = L.emptyHtml;
       }
 
+      // 章節邊界與分隔線偵測
+      function isChapterBoundary(line) {
+        const s = line.trim();
+        if (!s) return false;
+        if (/^[-=*─—~]{3,}$/.test(s)) return true;
+        if (/^(第[一二三四五六七八九十百千零〇\d]+[章回節卷部幕篇集]|chapter\s*\d+|part\s*\d+|prologue|epilogue|interlude|楔子|序章|尾聲|番外)\b/i.test(s)) {
+          return true;
+        }
+        return false;
+      }
+
+      function splitLongLine(line) {
+        const parts = line.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [line];
+        const chunks = [];
+        let buf = '';
+        for (const p of parts) {
+          if ((buf + p).length > MAX_CHUNK_CHARS && buf.length >= MIN_CHUNK_CHARS) {
+            chunks.push(buf.trim());
+            buf = p;
+          } else if ((buf + p).length > MAX_CHUNK_CHARS && buf.length > 0) {
+            chunks.push((buf + p).trim());
+            buf = '';
+          } else {
+            buf += p;
+          }
+        }
+        if (buf.trim()) chunks.push(buf.trim());
+        return chunks;
+      }
+
+      // 目標 500–700 字、保留段內換行、遇章節強制另起新段
       function splitTextIntoParagraphs(text) {
         if (!text || !text.trim()) return [];
         const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
         const result = [];
         let buffer = '';
+
+        const flushBuffer = () => {
+          const trimmed = buffer.trim();
+          if (trimmed) result.push(trimmed);
+          buffer = '';
+        };
+
         for (const line of lines) {
-          const candidate = buffer ? `${buffer}\n${line}` : line;
-          if (candidate.length <= MAX_CHUNK_CHARS) {
-            buffer = candidate;
-          } else {
-            if (buffer) result.push(buffer);
-            if (line.length <= MAX_CHUNK_CHARS) {
-              buffer = line;
-            } else {
-              const parts = line.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [line];
-              let chunk = '';
-              for (const s of parts) {
-                if ((chunk + s).length > MAX_CHUNK_CHARS && chunk) {
-                  result.push(chunk.trim());
-                  chunk = s;
-                } else {
-                  chunk += s;
-                }
+          if (isChapterBoundary(line)) {
+            flushBuffer();
+            if (/^[-=*─—~]{3,}$/.test(line)) {
+              continue;
+            }
+            buffer = line;
+            continue;
+          }
+
+          const lineChunks = line.length > MAX_CHUNK_CHARS ? splitLongLine(line) : [line];
+
+          for (const chunk of lineChunks) {
+            const candidate = buffer ? `${buffer}\n${chunk}` : chunk;
+            if (candidate.length <= MAX_CHUNK_CHARS) {
+              buffer = candidate;
+              if (buffer.length >= TARGET_CHUNK_CHARS && /[。！？；!?;」』”’)]$/.test(chunk)) {
+                flushBuffer();
               }
-              buffer = chunk.trim();
+            } else {
+              if (buffer.length >= MIN_CHUNK_CHARS || buffer.length > 0) {
+                flushBuffer();
+              }
+              if (chunk.length > MAX_CHUNK_CHARS) {
+                const subParts = splitLongLine(chunk);
+                for (let i = 0; i < subParts.length; i++) {
+                  if (i === subParts.length - 1) buffer = subParts[i];
+                  else result.push(subParts[i]);
+                }
+              } else {
+                buffer = chunk;
+              }
             }
           }
         }
-        if (buffer) result.push(buffer);
+
+        flushBuffer();
         return result;
       }
 
