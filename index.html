@@ -53,7 +53,7 @@
       opacity: var(--bg-opacity);
     }
 
-    header, main, #player-bar, #settings-overlay, .toast {
+    header, main, #player-bar, #settings-overlay, #chapters-overlay, .toast {
       position: relative;
       z-index: 1;
     }
@@ -81,17 +81,18 @@
       text-overflow: ellipsis;
     }
 
-    .header-actions { display: flex; gap: 8px; }
+    .header-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
     .btn-small {
       background-color: var(--surface-elevated);
       color: var(--text-color);
       border: 1px solid var(--border-color);
       border-radius: 8px;
-      padding: 8px 12px;
+      padding: 8px 10px;
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     main {
@@ -109,7 +110,7 @@
 
     textarea#novel-input {
       width: 100%;
-      height: 55vh;
+      height: 50vh;
       background-color: var(--surface-color);
       color: var(--text-color);
       border: 1px solid var(--border-color);
@@ -133,6 +134,7 @@
       font-size: 16px;
       font-weight: 600;
       cursor: pointer;
+      text-align: center;
     }
 
     .btn-secondary {
@@ -140,9 +142,10 @@
       color: var(--text-color);
       border: 1px solid var(--border-color);
       border-radius: 12px;
-      padding: 14px 18px;
-      font-size: 16px;
+      padding: 14px 16px;
+      font-size: 15px;
       cursor: pointer;
+      text-align: center;
     }
 
     #reader-view { display: none; flex-direction: column; gap: 12px; }
@@ -169,6 +172,12 @@
       background-color: color-mix(in srgb, var(--surface-color) 76%, transparent);
     }
 
+    .paragraph-item.chapter-heading {
+      font-weight: 700;
+      color: var(--accent-color);
+      background-color: color-mix(in srgb, var(--surface-elevated) 86%, transparent);
+    }
+
     .paragraph-item.active {
       background-color: var(--highlight-bg);
       border-left-color: var(--highlight-border);
@@ -181,7 +190,7 @@
       line-height: 1.6;
     }
 
-    #settings-overlay {
+    #settings-overlay, #chapters-overlay {
       display: none;
       position: fixed;
       inset: 0;
@@ -191,9 +200,9 @@
       justify-content: center;
     }
 
-    #settings-overlay.open { display: flex; }
+    #settings-overlay.open, #chapters-overlay.open { display: flex; }
 
-    #settings-panel {
+    #settings-panel, #chapters-panel {
       width: 100%;
       max-width: 720px;
       background-color: var(--surface-color);
@@ -205,6 +214,63 @@
       gap: 14px;
       max-height: 84vh;
       overflow-y: auto;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .drawer-title {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .chapter-search {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+      background-color: var(--surface-elevated);
+      color: var(--text-color);
+      font-size: 15px;
+      outline: none;
+    }
+
+    .chapter-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chapter-item {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background-color: var(--surface-elevated);
+      border: 1px solid var(--border-color);
+      color: var(--text-color);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 15px;
+    }
+
+    .chapter-item.current {
+      border-color: var(--accent-color);
+      background-color: var(--highlight-bg);
+      color: var(--accent-color);
+      font-weight: 600;
+    }
+
+    .chapter-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      flex-shrink: 0;
     }
 
     .settings-group { display: flex; flex-direction: column; gap: 7px; }
@@ -363,6 +429,7 @@
   <header>
     <div class="header-title" id="header-title">📖 Novel Voice Reader</div>
     <div class="header-actions">
+      <button class="btn-small" id="btn-open-chapters">Chapters</button>
       <button class="btn-small" id="btn-toggle-edit">Edit / Paste</button>
       <button class="btn-small" id="btn-open-settings">Settings</button>
     </div>
@@ -373,9 +440,13 @@
       <textarea id="novel-input" placeholder="Paste novel text here...&#10;Smart chunking keeps sentences intact, preserves line breaks, and splits on chapters."></textarea>
       <div class="editor-btn-row">
         <button class="btn-primary" id="btn-paste-load">📋 Paste &amp; Load</button>
-        <button class="btn-secondary" id="btn-load-text">Load Text</button>
+        <label class="btn-secondary" style="flex:1; cursor:pointer;" id="btn-import-file">
+          📁 Import .txt / .md
+          <input type="file" id="novel-file-input" accept=".txt,.md,.text,text/plain,text/markdown" style="display:none;" />
+        </label>
       </div>
       <div class="editor-btn-row">
+        <button class="btn-secondary" style="flex:1;" id="btn-load-text">Load Text</button>
         <button class="btn-secondary" style="flex:1;" id="btn-clear-text">Clear</button>
         <button class="btn-secondary" style="flex:1;" id="btn-cancel-edit">Back to Reader</button>
       </div>
@@ -391,6 +462,17 @@
     <button class="ctrl-btn ctrl-nav" id="btn-prev">⏮ Prev</button>
     <button class="ctrl-btn ctrl-play" id="btn-play-pause">▶ Play</button>
     <button class="ctrl-btn ctrl-nav" id="btn-next">Next ⏭</button>
+  </div>
+
+  <div id="chapters-overlay">
+    <div id="chapters-panel">
+      <div class="drawer-header">
+        <div class="drawer-title" id="chapters-title">Chapters</div>
+        <button class="btn-small" id="btn-close-chapters">Close</button>
+      </div>
+      <input type="search" class="chapter-search" id="chapter-search" placeholder="Search chapter..." />
+      <div class="chapter-list" id="chapter-list"></div>
+    </div>
   </div>
 
   <div id="settings-overlay">
@@ -522,7 +604,7 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'ios_novel_tts_reader_v9';
+      const STORAGE_KEY = 'ios_novel_tts_reader_v10';
       const PREFETCH_AHEAD = 3;
       const synth = window.speechSynthesis;
 
@@ -536,11 +618,16 @@
       const I18N = {
         en: {
           docTitle: 'Novel Voice Reader', headerTitle: '📖 Novel Voice Reader',
+          chaptersBtn: 'Chapters', chaptersTitle: 'Chapters', closeBtn: 'Close',
+          chapterSearchPlaceholder: 'Search chapter...',
+          noChapters: 'No chapter headings detected in this text.',
+          chapterSecFmt: (n) => `Sec ${n}`,
           toggleEdit: 'Edit / Paste', openSettings: 'Settings',
           inputPlaceholder: 'Paste novel text here...\nSmart chunking keeps sentences intact, preserves line breaks, and splits on chapters.',
-          pasteLoad: '📋 Paste & Load', loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
+          pasteLoad: '📋 Paste & Load', importFile: '📁 Import .txt / .md',
+          loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
           noNovel: 'No novel loaded',
-          emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or tap "Paste & Load" to start listening.',
+          emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or import a .txt / .md file from Files or Google Drive.',
           prev: '⏮ Prev', next: 'Next ⏭', play: '▶ Play', pause: '⏸ Pause',
           labelUiLang: 'Interface Language', labelEngine: 'Voice Engine',
           optEngineBrowser: 'Browser Built-in Voice (No Key)', optEngineGemini: 'Google AI Studio Voice (API Key)',
@@ -566,6 +653,7 @@
           toastQuotaExhausted: 'Quota/Key issue detected. Key box reopened in Settings.',
           toastBgUpdated: 'Background image updated', toastBgRemoved: 'Background image removed',
           toastPasted: 'Pasted and loaded', toastLoadedInput: 'Loaded text from input',
+          toastFileLoaded: (name) => `Imported ${name}`, toastFileEmpty: 'File is empty', toastFileFail: 'Failed to read file',
           toastManualPaste: 'Long-press the box to paste text manually', toastEnterText: 'Please enter novel text first',
           toastLoaded: 'Loaded', toastFinished: 'Finished reading',
           toastRechunked: (n) => `Re-chunked around ${n} chars`,
@@ -575,11 +663,16 @@
         },
         'zh-TW': {
           docTitle: '長文小說語音朗讀器', headerTitle: '📖 小說語音朗讀器',
+          chaptersBtn: '目錄', chaptersTitle: '章節目錄', closeBtn: '關閉',
+          chapterSearchPlaceholder: '搜尋章節關鍵字…',
+          noChapters: '這份內容沒有偵測到章節標題。',
+          chapterSecFmt: (n) => `第 ${n} 段`,
           toggleEdit: '編輯／貼上', openSettings: '設定',
           inputPlaceholder: '請在這裡貼上小說內文…\n系統會智慧分段、避免切斷句子並保留原本換行，遇章節自動分段。',
-          pasteLoad: '📋 一鍵貼上並載入', loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
+          pasteLoad: '📋 一鍵貼上並載入', importFile: '📁 匯入 .txt / .md',
+          loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
           noNovel: '尚未載入小說',
-          emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或點擊「一鍵貼上並載入」開始聽書。',
+          emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或從「檔案」／Google Drive 匯入 .txt、.md 檔。',
           prev: '⏮ 上一段', next: '下一段 ⏭', play: '▶ 播放', pause: '⏸ 暫停',
           labelUiLang: '介面語言', labelEngine: '語音來源（引擎）',
           optEngineBrowser: '瀏覽器內建語音（免 Key）', optEngineGemini: 'Google AI Studio 語音（需自備 API Key）',
@@ -605,6 +698,7 @@
           toastQuotaExhausted: '偵測到額度或 Key 問題，已於設定重新顯示輸入框。',
           toastBgUpdated: '已更新背景圖片', toastBgRemoved: '已移除背景圖片',
           toastPasted: '已貼上並載入', toastLoadedInput: '已載入輸入框內容',
+          toastFileLoaded: (name) => `已匯入 ${name}`, toastFileEmpty: '檔案內容為空', toastFileFail: '讀取檔案失敗',
           toastManualPaste: '請長按輸入框手動貼上文字', toastEnterText: '請先輸入小說文字',
           toastLoaded: '已載入', toastFinished: '已朗讀完畢',
           toastRechunked: (n) => `已重新分段（每段約 ${n} 字）`,
@@ -615,7 +709,7 @@
       };
 
       let state = {
-        uiLang: 'en', rawText: '', paragraphs: [], currentIndex: 0,
+        uiLang: 'en', rawText: '', paragraphs: [], chapters: [], currentIndex: 0,
         engine: 'browser', geminiApiKey: '', quotaExhausted: false,
         geminiModel: 'gemini-3.8-flash-lite-tts', geminiVoice: 'Neno',
         chunkTarget: 600,
@@ -638,8 +732,12 @@
       const editorView = $('editor-view');
       const readerView = $('reader-view');
       const novelInput = $('novel-input');
+      const novelFileInput = $('novel-file-input');
       const paragraphsContainer = $('paragraphs-container');
       const progressInfo = $('progress-info');
+      const chaptersOverlay = $('chapters-overlay');
+      const chapterSearch = $('chapter-search');
+      const chapterListEl = $('chapter-list');
       const settingsOverlay = $('settings-overlay');
       const uiLangSelect = $('ui-lang-select');
       const engineSelect = $('engine-select');
@@ -693,6 +791,7 @@
       function loadState() {
         try {
           const saved = localStorage.getItem(STORAGE_KEY)
+            || localStorage.getItem('ios_novel_tts_reader_v9')
             || localStorage.getItem('ios_novel_tts_reader_v8')
             || localStorage.getItem('ios_novel_tts_reader_v7')
             || localStorage.getItem('ios_novel_tts_reader_v6')
@@ -755,10 +854,15 @@
         document.documentElement.lang = state.uiLang === 'zh-TW' ? 'zh-Hant' : 'en';
         document.title = L.docTitle;
         $('header-title').textContent = L.headerTitle;
+        $('btn-open-chapters').textContent = L.chaptersBtn;
+        $('chapters-title').textContent = L.chaptersTitle;
+        $('btn-close-chapters').textContent = L.closeBtn;
+        chapterSearch.placeholder = L.chapterSearchPlaceholder;
         $('btn-toggle-edit').textContent = L.toggleEdit;
         $('btn-open-settings').textContent = L.openSettings;
         novelInput.placeholder = L.inputPlaceholder;
         $('btn-paste-load').textContent = L.pasteLoad;
+        $('btn-import-file').childNodes[0].nodeValue = L.importFile + ' ';
         $('btn-load-text').textContent = L.loadText;
         $('btn-clear-text').textContent = L.clearText;
         $('btn-cancel-edit').textContent = L.cancelEdit;
@@ -800,11 +904,12 @@
         if (emptyEl) emptyEl.innerHTML = L.emptyHtml;
       }
 
-
+      // ===== 智慧分段與章節索引 =====
       function isChapterBoundary(line) {
         const s = line.trim();
         if (!s) return false;
         if (/^[-=*─—~]{3,}$/.test(s)) return true;
+        if (/^#{1,3}\s+/.test(s)) return true;
         if (
           /^(第[一二三四五六七八九十百千零〇\d]+[章回節卷部幕篇集]|楔子|序章|尾聲|番外)(?:[\s　:：\-—－·、]|$)/.test(s) ||
           /^(chapter|part|prologue|epilogue|interlude)\s*\d*(?:[\s:：\-—·]|$)/i.test(s)
@@ -814,39 +919,56 @@
         return false;
       }
 
-      function splitTextIntoParagraphs(text) {
-        if (!text || !text.trim()) return [];
-        const target = Math.max(200, Math.min(1200, Number(state.chunkTarget) || 600));
-        const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
-        const result = [];
-        let currentSection = [];
+      function splitSingleLongLine(line, target, maxChars) {
+        const sentenceUnits = line.match(/[^。！？；!?;…]+(?:[。！？；!?;…]+[」』”’"')\]）]*|$)/g) || [line];
+        const pieces = [];
 
-        const flushSection = () => {
-          if (!currentSection.length) return;
-          result.push(...packLinesIntoChunks(currentSection, target));
-          currentSection = [];
-        };
-
-        for (const line of lines) {
-          if (isChapterBoundary(line)) {
-            // 1. 先把上一章節累積的內容完整分段
-            flushSection();
-
-            // 2. 分隔線只當邊界，不輸出成段落；章節標題則強制獨立成一段
-            if (!/^[-=*─—~]{3,}$/.test(line)) {
-              result.push(line);
-            }
+        for (const unit of sentenceUnits) {
+          const u = unit.trim();
+          if (!u) continue;
+          if (u.length <= maxChars) {
+            pieces.push(u);
           } else {
-            currentSection.push(line);
+            const clauses = u.match(/[^，、；,;—]+(?:[，、；,;—]+[」』”’"')\]）]*|$)/g) || [u];
+            let subBuf = '';
+            for (const c of clauses) {
+              if (!c) continue;
+              if (c.length > maxChars) {
+                if (subBuf) { pieces.push(subBuf); subBuf = ''; }
+                for (let i = 0; i < c.length; i += maxChars) {
+                  pieces.push(c.slice(i, i + maxChars).trim());
+                }
+              } else if ((subBuf + c).length <= maxChars) {
+                subBuf += c;
+                if (subBuf.length >= target) {
+                  pieces.push(subBuf.trim());
+                  subBuf = '';
+                }
+              } else {
+                if (subBuf) pieces.push(subBuf.trim());
+                subBuf = c;
+              }
+            }
+            if (subBuf.trim()) pieces.push(subBuf.trim());
           }
         }
 
-        flushSection();
-        return result;
+        const chunks = [];
+        let buf = '';
+        for (const p of pieces) {
+          if (!buf) {
+            buf = p;
+          } else if (buf.length + p.length <= maxChars) {
+            buf += p;
+          } else {
+            chunks.push(buf);
+            buf = p;
+          }
+        }
+        if (buf) chunks.push(buf);
+        return chunks;
       }
 
-
-      // 保留自然段落換行，依 target 字數打包區塊
       function packLinesIntoChunks(lines, target) {
         const softMax = Math.round(target * 1.15);
         const hardMax = Math.round(target * 1.3);
@@ -858,10 +980,9 @@
           const line = rawLine.trim();
           if (!line) continue;
 
-          // 單一自然段就超過硬上限 → 先把前面的 buf 收尾，再智慧切這個超長段
           if (line.length > hardMax) {
-            if (buf) { result.push(buf); buf = ''; }
-            result.push(...splitSingleLongLine(line, target, hardMax));
+            if (buf) { result.push({ text: buf, isChapter: false }); buf = ''; }
+            splitSingleLongLine(line, target, hardMax).forEach(p => result.push({ text: p, isChapter: false }));
             continue;
           }
 
@@ -874,48 +995,63 @@
           if (combinedLen <= target) {
             buf += '\n' + line;
           } else if (combinedLen <= softMax && buf.length < minAccept) {
-            // 前面太短時，允許稍微超過目標值，保持段落平衡
             buf += '\n' + line;
           } else {
-            result.push(buf);
+            result.push({ text: buf, isChapter: false });
             buf = line;
           }
         }
-        if (buf) result.push(buf);
+        if (buf) result.push({ text: buf, isChapter: false });
         return result;
       }
 
       function splitTextIntoParagraphs(text) {
-        if (!text || !text.trim()) return [];
+        if (!text || !text.trim()) {
+          state.chapters = [];
+          return [];
+        }
         const target = Math.max(200, Math.min(1200, Number(state.chunkTarget) || 600));
         const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
-        const sections = [];
+        const paragraphs = [];
+        const chapters = [];
         let currentSection = [];
+
+        const flushSection = () => {
+          if (!currentSection.length) return;
+          paragraphs.push(...packLinesIntoChunks(currentSection, target));
+          currentSection = [];
+        };
 
         for (const line of lines) {
           if (isChapterBoundary(line)) {
-            if (currentSection.length) sections.push(currentSection);
-            currentSection = /^[-=*─—~]{3,}$/.test(line) ? [] : [line];
+            flushSection();
+            if (!/^[-=*─—~]{3,}$/.test(line)) {
+              const idx = paragraphs.length;
+              paragraphs.push({ text: line, isChapter: true });
+              chapters.push({ index: idx, title: line.replace(/^#{1,3}\s+/, '') });
+            }
           } else {
             currentSection.push(line);
           }
         }
-        if (currentSection.length) sections.push(currentSection);
 
-        const result = [];
-        for (const secLines of sections) {
-          result.push(...packLinesIntoChunks(secLines, target));
-        }
-        return result;
+        flushSection();
+        state.chapters = chapters;
+        return paragraphs;
       }
 
-      // 動態調整字數時重新分段，並盡量保留原本閱讀位置
+      function getParagraphText(idx) {
+        const item = state.paragraphs[idx];
+        if (!item) return '';
+        return typeof item === 'string' ? item : (item.text || '');
+      }
+
       function rechunkKeepingPosition() {
         if (!state.rawText) return;
-        const prevAnchor = (state.paragraphs[state.currentIndex] || '').trim().slice(0, 24);
+        const prevAnchor = getParagraphText(state.currentIndex).trim().slice(0, 24);
         state.paragraphs = splitTextIntoParagraphs(state.rawText);
         if (prevAnchor && state.paragraphs.length) {
-          const foundIdx = state.paragraphs.findIndex(p => p.includes(prevAnchor));
+          const foundIdx = state.paragraphs.findIndex(p => (typeof p === 'string' ? p : p.text).includes(prevAnchor));
           state.currentIndex = foundIdx >= 0 ? foundIdx : Math.min(state.currentIndex, state.paragraphs.length - 1);
         } else {
           state.currentIndex = 0;
@@ -936,10 +1072,14 @@
         }
         state.currentIndex = Math.max(0, Math.min(state.currentIndex, state.paragraphs.length - 1));
         const frag = document.createDocumentFragment();
-        state.paragraphs.forEach((pText, idx) => {
+        state.paragraphs.forEach((item, idx) => {
+          const text = typeof item === 'string' ? item : item.text;
+          const isChapter = typeof item === 'object' && item.isChapter;
           const div = document.createElement('div');
-          div.className = 'paragraph-item' + (idx === state.currentIndex ? ' active' : '');
-          div.textContent = pText;
+          div.className = 'paragraph-item'
+            + (isChapter ? ' chapter-heading' : '')
+            + (idx === state.currentIndex ? ' active' : '');
+          div.textContent = text;
           div.addEventListener('click', () => {
             state.currentIndex = idx;
             saveState();
@@ -952,13 +1092,77 @@
         updateProgressText();
       }
 
+      function getCurrentChapterTitle() {
+        if (!state.chapters.length) return '';
+        let cur = '';
+        for (const ch of state.chapters) {
+          if (ch.index <= state.currentIndex) cur = ch.title;
+          else break;
+        }
+        return cur;
+      }
+
+      function renderChaptersDrawer(filter = '') {
+        const L = t();
+        const q = filter.trim().toLowerCase();
+        chapterListEl.innerHTML = '';
+
+        if (!state.chapters.length) {
+          chapterListEl.innerHTML = `<div class="empty-state">${L.noChapters}</div>`;
+          return;
+        }
+
+        const curTitle = getCurrentChapterTitle();
+        const filtered = q
+          ? state.chapters.filter(ch => ch.title.toLowerCase().includes(q))
+          : state.chapters;
+
+        if (!filtered.length) {
+          chapterListEl.innerHTML = `<div class="empty-state">${L.noChapters}</div>`;
+          return;
+        }
+
+        filtered.forEach(ch => {
+          const btn = document.createElement('button');
+          btn.className = 'chapter-item' + (ch.title === curTitle ? ' current' : '');
+          const titleSpan = document.createElement('span');
+          titleSpan.textContent = ch.title;
+          const metaSpan = document.createElement('span');
+          metaSpan.className = 'chapter-meta';
+          metaSpan.textContent = L.chapterSecFmt(ch.index + 1);
+          btn.appendChild(titleSpan);
+          btn.appendChild(metaSpan);
+          btn.addEventListener('click', () => {
+            state.currentIndex = ch.index;
+            saveState();
+            closeChapters();
+            showReader();
+            updateHighlightAndScroll(true);
+            if (isPlaying) startSpeakingFromCurrent();
+          });
+          chapterListEl.appendChild(btn);
+        });
+      }
+
+      function openChapters() {
+        chapterSearch.value = '';
+        renderChaptersDrawer('');
+        chaptersOverlay.classList.add('open');
+      }
+
+      function closeChapters() {
+        chaptersOverlay.classList.remove('open');
+      }
+
       function updateProgressText(suffix = '') {
         const L = t();
         if (!state.paragraphs.length) {
           progressInfo.textContent = L.noNovel;
         } else {
           const eng = state.engine === 'gemini' ? `${L.engineGeminiShort} (${state.geminiVoice})` : L.engineBrowserShort;
-          progressInfo.textContent = L.progressFmt(state.currentIndex + 1, state.paragraphs.length, eng, suffix);
+          const chTitle = getCurrentChapterTitle();
+          const chPrefix = chTitle ? `${chTitle} · ` : '';
+          progressInfo.textContent = chPrefix + L.progressFmt(state.currentIndex + 1, state.paragraphs.length, eng, suffix);
         }
       }
 
@@ -1080,7 +1284,7 @@
       }
 
       function cacheKeyFor(index) {
-        const text = state.paragraphs[index] || '';
+        const text = getParagraphText(index);
         return `${state.geminiModel}|${state.geminiVoice}|${index}|${text.length}|${text.slice(0, 24)}`;
       }
 
@@ -1088,7 +1292,7 @@
         if (index < 0 || index >= state.paragraphs.length) return Promise.reject(new Error('Out of range'));
         const key = cacheKeyFor(index);
         if (!audioCache.has(key)) {
-          const promise = requestGeminiAudioUrl(state.paragraphs[index]).catch(err => {
+          const promise = requestGeminiAudioUrl(getParagraphText(index)).catch(err => {
             audioCache.delete(key);
             throw err;
           });
@@ -1189,7 +1393,7 @@
         if (state.engine === 'gemini') {
           speakGeminiParagraph(token, state.currentIndex);
         } else {
-          speakBrowserParagraph(token, state.paragraphs[state.currentIndex]);
+          speakBrowserParagraph(token, getParagraphText(state.currentIndex));
         }
       }
 
@@ -1243,6 +1447,43 @@
         saveState(); renderParagraphs(); showReader(); updateHighlightAndScroll(false);
       }
 
+      async function decodeTextFile(file) {
+        const buf = await file.arrayBuffer();
+        const utf8Text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+        const replacementCount = (utf8Text.match(/\uFFFD/g) || []).length;
+        if (replacementCount < 5) return utf8Text;
+
+        for (const enc of ['big5', 'gb18030']) {
+          try {
+            const alt = new TextDecoder(enc, { fatal: false }).decode(buf);
+            if ((alt.match(/\uFFFD/g) || []).length < replacementCount) return alt;
+          } catch (_) {}
+        }
+        return utf8Text;
+      }
+
+      novelFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const L = t();
+        try {
+          const text = await decodeTextFile(file);
+          novelFileInput.value = '';
+          if (!text.trim()) return showToast(L.toastFileEmpty);
+          novelInput.value = text;
+          loadNovelFromString(text, true);
+          showToast(L.toastFileLoaded(file.name));
+        } catch (_) {
+          novelFileInput.value = '';
+          showToast(L.toastFileFail);
+        }
+      });
+
+      $('btn-open-chapters').addEventListener('click', openChapters);
+      $('btn-close-chapters').addEventListener('click', closeChapters);
+      chaptersOverlay.addEventListener('click', (e) => { if (e.target === chaptersOverlay) closeChapters(); });
+      chapterSearch.addEventListener('input', () => renderChaptersDrawer(chapterSearch.value));
+
       $('btn-toggle-edit').addEventListener('click', () => editorView.classList.contains('active') ? showReader() : showEditor());
       $('btn-cancel-edit').addEventListener('click', showReader);
       $('btn-paste-load').addEventListener('click', async () => {
@@ -1289,7 +1530,6 @@
       geminiModelSelect.addEventListener('change', () => { state.geminiModel = geminiModelSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
       geminiVoiceSelect.addEventListener('change', () => { state.geminiVoice = geminiVoiceSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
 
-      // 滑動時即時更新數值，放開時重新分段
       chunkSizeRange.addEventListener('input', () => {
         const val = parseInt(chunkSizeRange.value, 10);
         chunkSizeValue.textContent = t().chunkSizeFmt(val);
