@@ -183,6 +183,33 @@
       border-left-color: var(--highlight-border);
     }
 
+    /* ===== 翻譯雙語顯示模式樣式 ===== */
+    .paragraph-translation {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border-color);
+      color: var(--text-muted);
+      font-size: calc(var(--font-size) * 0.92);
+      line-height: 1.7;
+    }
+
+    #paragraphs-container.mode-original .paragraph-translation {
+      display: none;
+    }
+
+    #paragraphs-container.mode-translated .paragraph-original {
+      display: none;
+    }
+
+    #paragraphs-container.mode-translated .paragraph-translation {
+      margin-top: 0;
+      padding-top: 0;
+      border-top: none;
+      color: inherit;
+      font-size: var(--font-size);
+      line-height: 1.8;
+    }
+
     .empty-state {
       text-align: center;
       color: var(--text-muted);
@@ -485,6 +512,19 @@
         </select>
       </div>
 
+      <!-- ===== 新增：外文翻譯顯示模式 ===== -->
+      <div class="settings-group">
+        <div class="settings-label" id="label-trans-mode">Foreign Text Display Mode</div>
+        <select id="translation-mode-select">
+          <option value="bilingual" id="opt-trans-bilingual">Original + Translation (Bilingual)</option>
+          <option value="translated" id="opt-trans-translated">Translation Only (Traditional Chinese)</option>
+          <option value="original" id="opt-trans-original">Original Foreign Text Only</option>
+        </select>
+        <div class="settings-hint" id="hint-trans-mode">
+          When interface is Traditional Chinese and a foreign text is loaded, it auto-translates all paragraphs using free Google Translate (MyMemory fallback). Voice reads whatever is displayed.
+        </div>
+      </div>
+
       <div class="settings-group">
         <div class="settings-label" id="label-engine">Voice Engine</div>
         <select id="engine-select">
@@ -629,7 +669,13 @@
           noNovel: 'No novel loaded',
           emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or import a .txt / .md / .docx file from Files or Google Drive.',
           prev: '⏮ Prev', next: 'Next ⏭', play: '▶ Play', pause: '⏸ Pause',
-          labelUiLang: 'Interface Language', labelEngine: 'Voice Engine',
+          labelUiLang: 'Interface Language',
+          labelTransMode: 'Foreign Text Display Mode',
+          optTransBilingual: 'Original + Translation (Bilingual)',
+          optTransTranslated: 'Translation Only (Traditional Chinese)',
+          optTransOriginal: 'Original Foreign Text Only',
+          hintTransMode: 'When interface is Traditional Chinese and a foreign text is loaded, it auto-translates all paragraphs using free Google Translate (MyMemory fallback). Voice reads whatever is displayed.',
+          labelEngine: 'Voice Engine',
           optEngineBrowser: 'Browser Built-in Voice (No Key)', optEngineGemini: 'Google AI Studio Voice (API Key)',
           labelApiKey: 'Google AI Studio API Key (One-time)', apiKeyPlaceholder: 'Paste AIza... key',
           hintApiKey: 'Hidden automatically while quota is OK. Stored only in this device\'s <code>localStorage</code>.',
@@ -677,7 +723,13 @@
           noNovel: '尚未載入小說',
           emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或從「檔案」／Google Drive 匯入 .txt、.md、.docx 檔。',
           prev: '⏮ 上一段', next: '下一段 ⏭', play: '▶ 播放', pause: '⏸ 暫停',
-          labelUiLang: '介面語言', labelEngine: '語音來源（引擎）',
+          labelUiLang: '介面語言',
+          labelTransMode: '外文翻譯顯示模式',
+          optTransBilingual: '先顯示外文，再顯示翻譯中文（雙語對照）',
+          optTransTranslated: '只顯示翻譯中文',
+          optTransOriginal: '只顯示外文',
+          hintTransMode: '當介面為「繁體中文」且匯入外文文檔時，會自動使用免費 Google 翻譯預先翻譯全文（失敗改用 MyMemory）。朗讀內容會跟著畫面顯示模式切換。',
+          labelEngine: '語音來源（引擎）',
           optEngineBrowser: '瀏覽器內建語音（免 Key）', optEngineGemini: 'Google AI Studio 語音（需自備 API Key）',
           labelApiKey: 'Google AI Studio API Key（僅需輸入一次）', apiKeyPlaceholder: '貼上 AIza... 金鑰',
           hintApiKey: '有額度時會自動隱藏；金鑰僅保存在本機 <code>localStorage</code>。',
@@ -716,6 +768,7 @@
 
       let state = {
         uiLang: 'en', rawText: '', paragraphs: [], chapters: [], currentIndex: 0,
+        translationMode: 'bilingual',
         engine: 'browser', geminiApiKey: '', quotaExhausted: false,
         geminiModel: 'gemini-3.8-flash-lite-tts', geminiVoice: 'Neno',
         chunkTarget: 600,
@@ -729,6 +782,10 @@
       let isManualCancel = false;
       let voices = [];
       let sessionToken = 0;
+
+      // ===== 免費翻譯快取與狀態 =====
+      const translationCache = new Map();
+      let translateRunId = 0;
 
       const audioCache = new Map();
       const sharedAudio = new Audio();
@@ -746,6 +803,7 @@
       const chapterListEl = $('chapter-list');
       const settingsOverlay = $('settings-overlay');
       const uiLangSelect = $('ui-lang-select');
+      const translationModeSelect = $('translation-mode-select');
       const engineSelect = $('engine-select');
       const geminiBox = $('gemini-settings-box');
       const keySavedView = $('key-saved-view');
@@ -783,9 +841,116 @@
         showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
       }
 
+      function applyTranslationDisplayMode(mode) {
+        paragraphsContainer.classList.remove('mode-original', 'mode-translated', 'mode-bilingual');
+        paragraphsContainer.classList.add(`mode-${mode || 'bilingual'}`);
+      }
+
+      function isForeignText(text) {
+        const clean = (text || '').replace(/[\s\d\p{P}\p{S}]/gu, '');
+        if (!clean) return false;
+        const zhChars = (clean.match(/[\u4e00-\u9fff]/g) || []).length;
+        return (zhChars / clean.length) < 0.2;
+      }
+
+      async function googleFreeTranslate(text, targetLang = 'zh-TW') {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Google HTTP ${res.status}`);
+        const data = await res.json();
+        if (Array.isArray(data[0])) {
+          return data[0].map(item => item[0]).join('');
+        }
+        throw new Error('Google translate invalid format');
+      }
+
+      async function freeTranslate(text, targetLang = 'zh-TW') {
+        const trimmed = (text || '').trim();
+        if (!trimmed) return '';
+        if (translationCache.has(trimmed)) {
+          return translationCache.get(trimmed);
+        }
+
+        try {
+          const result = await googleFreeTranslate(trimmed, targetLang);
+          translationCache.set(trimmed, result);
+          return result;
+        } catch (err) {
+          console.warn('Google Translate failed, fallback to MyMemory:', err);
+          const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(trimmed.slice(0, 500))}&langpair=autodetect|${targetLang}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`MyMemory HTTP ${res.status}`);
+          const data = await res.json();
+          if (data.responseData && data.responseData.translatedText) {
+            const fallback = data.responseData.translatedText;
+            translationCache.set(trimmed, fallback);
+            return fallback;
+          }
+          throw err;
+        }
+      }
+
+      async function autoTranslateAllIfNeeded() {
+        if (state.uiLang !== 'zh-TW') return;
+        const items = paragraphsContainer.querySelectorAll('.paragraph-item');
+        if (!items.length) return;
+
+        // 抽樣前 5 段判斷整篇是否為外文
+        const sampleText = Array.from(items)
+          .slice(0, 5)
+          .map(el => el.querySelector('.paragraph-original')?.textContent || el.textContent || '')
+          .join(' ');
+        if (!isForeignText(sampleText)) return;
+
+        const currentRunId = ++translateRunId;
+        const total = items.length;
+        showToast('偵測到外文文檔，開始自動翻譯全文…');
+
+        for (let i = 0; i < total; i++) {
+          if (currentRunId !== translateRunId) return; // 被新載入覆蓋則停止舊任務
+
+          const item = items[i];
+          const origEl = item.querySelector('.paragraph-original');
+          const origText = origEl ? origEl.textContent.trim() : '';
+          if (!origText || !isForeignText(origText)) continue;
+
+          let transEl = item.querySelector('.paragraph-translation');
+          if (transEl && transEl.dataset.done === '1') continue;
+
+          if (!transEl) {
+            transEl = document.createElement('div');
+            transEl.className = 'paragraph-translation';
+            transEl.textContent = '翻譯中...';
+            item.appendChild(transEl);
+          }
+
+          progressInfo.textContent = `自動翻譯中... (${i + 1} / ${total})`;
+
+          const wasCached = translationCache.has(origText);
+          try {
+            const translated = await freeTranslate(origText, 'zh-TW');
+            if (currentRunId !== translateRunId) return;
+            transEl.textContent = translated;
+            transEl.dataset.done = '1';
+          } catch (_) {
+            if (currentRunId !== translateRunId) return;
+            transEl.textContent = '（此段翻譯暫時失敗）';
+          }
+
+          // 若命中快取就不延遲；否則延遲 200ms 避免觸發限速
+          await new Promise(r => setTimeout(r, wasCached ? 20 : 200));
+        }
+
+        if (currentRunId === translateRunId) {
+          updateProgressText(' · 翻譯完成');
+          showToast(`全文翻譯完成（共 ${total} 段）`);
+        }
+      }
+
       function saveState() {
         const base = {
           uiLang: state.uiLang, rawText: state.rawText, currentIndex: state.currentIndex,
+          translationMode: state.translationMode,
           engine: state.engine, geminiApiKey: state.geminiApiKey, quotaExhausted: state.quotaExhausted,
           geminiModel: state.geminiModel, geminiVoice: state.geminiVoice,
           chunkTarget: state.chunkTarget, rate: state.rate,
@@ -817,6 +982,8 @@
             state.uiLang = p.uiLang === 'zh-TW' ? 'zh-TW' : 'en';
             state.rawText = p.rawText || '';
             state.currentIndex = Number.isInteger(p.currentIndex) ? p.currentIndex : 0;
+            state.translationMode = ['original', 'translated', 'bilingual'].includes(p.translationMode)
+              ? p.translationMode : 'bilingual';
             state.engine = p.engine === 'gemini' ? 'gemini' : 'browser';
             state.geminiApiKey = p.geminiApiKey || '';
             state.quotaExhausted = Boolean(p.quotaExhausted);
@@ -883,6 +1050,11 @@
         $('btn-prev').textContent = L.prev;
         $('btn-next').textContent = L.next;
         $('label-ui-lang').textContent = L.labelUiLang;
+        $('label-trans-mode').textContent = L.labelTransMode;
+        $('opt-trans-bilingual').textContent = L.optTransBilingual;
+        $('opt-trans-translated').textContent = L.optTransTranslated;
+        $('opt-trans-original').textContent = L.optTransOriginal;
+        $('hint-trans-mode').textContent = L.hintTransMode;
         $('label-engine').textContent = L.labelEngine;
         $('opt-engine-browser').textContent = L.optEngineBrowser;
         $('opt-engine-gemini').textContent = L.optEngineGemini;
@@ -914,6 +1086,8 @@
         $('label-bg-opacity').textContent = L.labelBgOpacity;
         $('btn-close-settings').textContent = L.done;
         uiLangSelect.value = state.uiLang;
+        translationModeSelect.value = state.translationMode;
+        applyTranslationDisplayMode(state.translationMode);
         syncKeyVisibility();
         updatePlayButtonUI();
         updateProgressText();
@@ -1057,15 +1231,28 @@
         return paragraphs;
       }
 
+      // ===== 顯示什麼就讀什麼 =====
       function getParagraphText(idx) {
         const item = state.paragraphs[idx];
         if (!item) return '';
-        return typeof item === 'string' ? item : (item.text || '');
+        const orig = typeof item === 'string' ? item : (item.text || '');
+        const trans = translationCache.get(orig.trim()) || '';
+
+        if (state.translationMode === 'original' || !trans) {
+          return orig;
+        }
+        if (state.translationMode === 'translated') {
+          return trans;
+        }
+        // bilingual：先讀外文，再讀翻譯後的中文
+        return `${orig}\n${trans}`;
       }
 
       function rechunkKeepingPosition() {
         if (!state.rawText) return;
-        const prevAnchor = getParagraphText(state.currentIndex).trim().slice(0, 24);
+        const prevAnchor = (typeof state.paragraphs[state.currentIndex] === 'string'
+          ? state.paragraphs[state.currentIndex]
+          : state.paragraphs[state.currentIndex]?.text || '').trim().slice(0, 24);
         state.paragraphs = splitTextIntoParagraphs(state.rawText);
         if (prevAnchor && state.paragraphs.length) {
           const foundIdx = state.paragraphs.findIndex(p => (typeof p === 'string' ? p : p.text).includes(prevAnchor));
@@ -1077,11 +1264,15 @@
         saveState();
         renderParagraphs();
         updateHighlightAndScroll(false);
+        autoTranslateAllIfNeeded();
       }
 
       function renderParagraphs() {
         const L = t();
+        translateRunId += 1; // 停止先前的翻譯迴圈
         paragraphsContainer.innerHTML = '';
+        applyTranslationDisplayMode(state.translationMode);
+
         if (!state.paragraphs.length) {
           paragraphsContainer.innerHTML = `<div class="empty-state">${L.emptyHtml}</div>`;
           progressInfo.textContent = L.noNovel;
@@ -1096,7 +1287,20 @@
           div.className = 'paragraph-item'
             + (isChapter ? ' chapter-heading' : '')
             + (idx === state.currentIndex ? ' active' : '');
-          div.textContent = text;
+
+          const origDiv = document.createElement('div');
+          origDiv.className = 'paragraph-original';
+          origDiv.textContent = text;
+          div.appendChild(origDiv);
+
+          if (translationCache.has(text.trim())) {
+            const transDiv = document.createElement('div');
+            transDiv.className = 'paragraph-translation';
+            transDiv.textContent = translationCache.get(text.trim());
+            transDiv.dataset.done = '1';
+            div.appendChild(transDiv);
+          }
+
           div.addEventListener('click', () => {
             state.currentIndex = idx;
             saveState();
@@ -1302,7 +1506,7 @@
 
       function cacheKeyFor(index) {
         const text = getParagraphText(index);
-        return `${state.geminiModel}|${state.geminiVoice}|${index}|${text.length}|${text.slice(0, 24)}`;
+        return `${state.geminiModel}|${state.geminiVoice}|${state.translationMode}|${index}|${text.length}|${text.slice(0, 24)}`;
       }
 
       function getCachedAudioUrl(index) {
@@ -1421,6 +1625,7 @@
       function openSettings() {
         populateVoices();
         uiLangSelect.value = state.uiLang;
+        translationModeSelect.value = state.translationMode;
         engineSelect.value = state.engine;
         geminiApiKeyInput.value = state.geminiApiKey;
         geminiModelSelect.value = state.geminiModel;
@@ -1461,7 +1666,11 @@
         state.paragraphs = splitTextIntoParagraphs(text);
         clearAudioCache();
         if (resetIndex) state.currentIndex = 0;
-        saveState(); renderParagraphs(); showReader(); updateHighlightAndScroll(false);
+        saveState();
+        renderParagraphs();
+        showReader();
+        updateHighlightAndScroll(false);
+        autoTranslateAllIfNeeded();
       }
 
       // ===== 零依賴 .docx (ZIP deflate-raw) 純文字擷取 =====
@@ -1615,7 +1824,23 @@
       $('btn-close-settings').addEventListener('click', closeSettings);
       settingsOverlay.addEventListener('click', (e) => { if (e.target === settingsOverlay) closeSettings(); });
 
-      uiLangSelect.addEventListener('change', () => { state.uiLang = uiLangSelect.value === 'zh-TW' ? 'zh-TW' : 'en'; applyLanguageUI(); saveState(); });
+      uiLangSelect.addEventListener('change', () => {
+        state.uiLang = uiLangSelect.value === 'zh-TW' ? 'zh-TW' : 'en';
+        applyLanguageUI();
+        saveState();
+        if (state.uiLang === 'zh-TW') {
+          autoTranslateAllIfNeeded();
+        }
+      });
+
+      translationModeSelect.addEventListener('change', () => {
+        state.translationMode = translationModeSelect.value;
+        applyTranslationDisplayMode(state.translationMode);
+        clearAudioCache();
+        saveState();
+        if (isPlaying) startSpeakingFromCurrent();
+      });
+
       engineSelect.addEventListener('change', () => { state.engine = engineSelect.value; clearAudioCache(); applySettingsUI(); saveState(); if (isPlaying) startSpeakingFromCurrent(); });
       geminiApiKeyInput.addEventListener('change', commitApiKeyFromInput);
       geminiModelSelect.addEventListener('change', () => { state.geminiModel = geminiModelSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
@@ -1690,7 +1915,10 @@
       if (state.rawText) {
         state.paragraphs = splitTextIntoParagraphs(state.rawText);
         renderParagraphs();
-        setTimeout(() => updateHighlightAndScroll(false), 150);
+        setTimeout(() => {
+          updateHighlightAndScroll(false);
+          autoTranslateAllIfNeeded();
+        }, 150);
       } else {
         showEditor();
       }
