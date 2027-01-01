@@ -1009,6 +1009,7 @@
       const DB_NAME = 'EasyReaderBookshelfDB';
       const DB_STORE = 'books';
       let currentBookId = '';
+      let currentBookTitle = '';
 
       function openShelfDB() {
         return new Promise((resolve, reject) => {
@@ -1045,11 +1046,12 @@
         if (!state.rawText || !state.rawText.trim()) return;
         const id = currentBookId || computeBookId(state.rawText);
         currentBookId = id;
+        if (titleOverride) currentBookTitle = titleOverride;
         const translationsObj = {};
         translationCache.forEach((v, k) => { translationsObj[k] = v; });
         const record = {
           id,
-          title: titleOverride || inferBookTitle(state.rawText),
+          title: titleOverride || currentBookTitle || inferBookTitle(state.rawText),
           rawText: state.rawText,
           currentIndex: state.currentIndex,
           translations: translationsObj,
@@ -1177,16 +1179,48 @@
           const renameBtn = document.createElement('button');
           renameBtn.className = 'btn-small';
           renameBtn.textContent = L.shelfRename;
-          renameBtn.addEventListener('click', async (e) => {
+          renameBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const nextTitle = window.prompt(L.shelfRenamePrompt, book.title || '');
-            if (nextTitle !== null && nextTitle.trim()) {
-              const ok = await renameShelfBook(book.id, nextTitle.trim());
-              if (ok) {
-                showToast(L.shelfRenamed);
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = book.title || '';
+            input.className = 'chapter-search';
+            input.style.padding = '6px 8px';
+            input.style.fontSize = '14px';
+            titleEl.textContent = '';
+            titleEl.appendChild(input);
+            input.focus();
+            input.select();
+
+            let committed = false;
+            const commit = async () => {
+              if (committed) return;
+              committed = true;
+              const nextTitle = input.value.trim();
+              if (nextTitle && nextTitle !== book.title) {
+                const ok = await renameShelfBook(book.id, nextTitle);
+                if (ok) {
+                  if (book.id === currentBookId) currentBookTitle = nextTitle;
+                  showToast(L.shelfRenamed);
+                }
+              }
+              renderShelfDrawer();
+            };
+
+            input.addEventListener('click', (ev) => ev.stopPropagation());
+            input.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Enter') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                commit();
+              } else if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                committed = true;
                 renderShelfDrawer();
               }
-            }
+            });
+            input.addEventListener('blur', commit);
           });
 
           const delBtn = document.createElement('button');
@@ -2245,4 +2279,5 @@
     })();
   </script>
 </body>
+  
 </html>
