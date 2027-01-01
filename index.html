@@ -19,7 +19,8 @@
       --highlight-bg: rgba(79, 156, 249, 0.22);
       --highlight-border: #4f9cf9;
       --border-color: #333333;
-      --pattern-color: rgba(255, 255, 255, 0.045);
+      --bg-image: none;
+      --bg-opacity: 0.22;
       --font-size: 19px;
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-top: env(safe-area-inset-top, 0px);
@@ -40,26 +41,21 @@
       height: 100%;
     }
 
-    /* 背景圖案（純 CSS） */
-    body.pattern-none { background-image: none; }
-    body.pattern-dots {
-      background-image: radial-gradient(var(--pattern-color) 1.2px, transparent 1.2px);
-      background-size: 18px 18px;
+    #bg-image-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image: var(--bg-image);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: var(--bg-opacity);
     }
-    body.pattern-grid {
-      background-image:
-        linear-gradient(to right, var(--pattern-color) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--pattern-color) 1px, transparent 1px);
-      background-size: 28px 28px;
-    }
-    body.pattern-lines {
-      background-image: repeating-linear-gradient(
-        -45deg,
-        var(--pattern-color),
-        var(--pattern-color) 1px,
-        transparent 1px,
-        transparent 14px
-      );
+
+    header, main, #player-bar, #settings-overlay, .toast {
+      position: relative;
+      z-index: 1;
     }
 
     header {
@@ -93,7 +89,7 @@
       border: 1px solid var(--border-color);
       border-radius: 8px;
       padding: 8px 12px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 500;
       cursor: pointer;
     }
@@ -169,6 +165,7 @@
       cursor: pointer;
       transition: background-color 0.2s ease, border-color 0.2s ease;
       word-break: break-word;
+      background-color: color-mix(in srgb, var(--surface-color) 72%, transparent);
     }
 
     .paragraph-item.active {
@@ -213,7 +210,7 @@
     .settings-label { font-size: 14px; color: var(--text-muted); font-weight: 600; }
     .settings-hint { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
 
-    .option-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .option-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
     .option-btn {
       flex: 1;
@@ -249,7 +246,7 @@
       box-shadow: 0 0 0 2px var(--accent-color);
     }
 
-    select, input[type="password"] {
+    select, input[type="password"], input[type="range"] {
       width: 100%;
       padding: 11px;
       border-radius: 10px;
@@ -357,6 +354,7 @@
   </style>
 </head>
 <body>
+  <div id="bg-image-layer"></div>
 
   <header>
     <div class="header-title" id="header-title">📖 Novel Voice Reader</div>
@@ -368,7 +366,7 @@
 
   <main>
     <section id="editor-view">
-      <textarea id="novel-input" placeholder="Paste novel text here...&#10;Text will be split automatically by line breaks or periods."></textarea>
+      <textarea id="novel-input" placeholder="Paste novel text here...&#10;Chunks are merged up to ~720 chars to reduce API calls."></textarea>
       <div class="editor-btn-row">
         <button class="btn-primary" id="btn-paste-load">📋 Paste &amp; Load</button>
         <button class="btn-secondary" id="btn-load-text">Load Text</button>
@@ -466,7 +464,7 @@
         </div>
       </div>
 
-      <button class="btn-secondary" style="padding:11px;" id="btn-toggle-advanced">▾ Advanced (Model &amp; Background)</button>
+      <button class="btn-secondary" style="padding:11px;" id="btn-toggle-advanced">▾ Advanced (Model &amp; Background Image)</button>
 
       <div class="advanced-box" id="advanced-box">
         <div class="settings-group">
@@ -488,13 +486,16 @@
         </div>
 
         <div class="settings-group">
-          <div class="settings-label" id="label-bg-pattern">Background Pattern</div>
-          <div class="option-row" id="bg-pattern-options">
-            <button class="option-btn" data-pattern="none" id="pat-none">None</button>
-            <button class="option-btn" data-pattern="dots" id="pat-dots">Dots</button>
-            <button class="option-btn" data-pattern="grid" id="pat-grid">Grid</button>
-            <button class="option-btn" data-pattern="lines" id="pat-lines">Lines</button>
+          <div class="settings-label" id="label-bg-image">Custom Background Image</div>
+          <div class="option-row">
+            <label class="btn-small" style="flex:1; text-align:center; cursor:pointer;" id="btn-import-bg">
+              Import Image
+              <input type="file" id="bg-image-input" accept="image/*" style="display:none;" />
+            </label>
+            <button class="btn-small" id="btn-clear-bg">Remove</button>
           </div>
+          <div class="settings-label" id="label-bg-opacity">Image Opacity</div>
+          <input type="range" id="bg-opacity-range" min="0.05" max="0.6" step="0.05" value="0.22" />
         </div>
       </div>
 
@@ -506,41 +507,23 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'ios_novel_tts_reader_v4';
+      const STORAGE_KEY = 'ios_novel_tts_reader_v6';
+      const MAX_CHUNK_CHARS = 720;
+      const PREFETCH_AHEAD = 3;
       const synth = window.speechSynthesis;
 
       const BG_THEMES = {
-        dark: {
-          bg: '#121212', surface: '#1e1e1e', elevated: '#2a2a2a',
-          text: '#e0e0e0', muted: '#9a9a9a', border: '#333333',
-          pattern: 'rgba(255, 255, 255, 0.045)', accent: '#4f9cf9',
-          highlightBg: 'rgba(79, 156, 249, 0.22)'
-        },
-        midnight: {
-          bg: '#101926', surface: '#182436', elevated: '#22334d',
-          text: '#dce6f2', muted: '#8fa3bd', border: '#2e4361',
-          pattern: 'rgba(140, 190, 255, 0.06)', accent: '#5aa2ff',
-          highlightBg: 'rgba(90, 162, 255, 0.22)'
-        },
-        warm: {
-          bg: '#231f1b', surface: '#2f2924', elevated: '#3d352f',
-          text: '#ece4d8', muted: '#b3a594', border: '#4d433b',
-          pattern: 'rgba(245, 222, 179, 0.05)', accent: '#e0a458',
-          highlightBg: 'rgba(224, 164, 88, 0.22)'
-        },
-        paper: {
-          bg: '#f7f5f0', surface: '#ffffff', elevated: '#eceae4',
-          text: '#222222', muted: '#666666', border: '#dcdad3',
-          pattern: 'rgba(0, 0, 0, 0.055)', accent: '#0066cc',
-          highlightBg: 'rgba(0, 102, 204, 0.12)'
-        }
+        dark: { bg: '#121212', surface: '#1e1e1e', elevated: '#2a2a2a', text: '#e0e0e0', muted: '#9a9a9a', border: '#333333', accent: '#4f9cf9', highlightBg: 'rgba(79, 156, 249, 0.22)' },
+        midnight: { bg: '#101926', surface: '#182436', elevated: '#22334d', text: '#dce6f2', muted: '#8fa3bd', border: '#2e4361', accent: '#5aa2ff', highlightBg: 'rgba(90, 162, 255, 0.22)' },
+        warm: { bg: '#231f1b', surface: '#2f2924', elevated: '#3d352f', text: '#ece4d8', muted: '#b3a594', border: '#4d433b', accent: '#e0a458', highlightBg: 'rgba(224, 164, 88, 0.22)' },
+        paper: { bg: '#f7f5f0', surface: '#ffffff', elevated: '#eceae4', text: '#222222', muted: '#666666', border: '#dcdad3', accent: '#0066cc', highlightBg: 'rgba(0, 102, 204, 0.12)' }
       };
 
       const I18N = {
         en: {
           docTitle: 'Novel Voice Reader', headerTitle: '📖 Novel Voice Reader',
           toggleEdit: 'Edit / Paste', openSettings: 'Settings',
-          inputPlaceholder: 'Paste novel text here...\nText will be split automatically by line breaks or periods.',
+          inputPlaceholder: 'Paste novel text here...\nChunks are merged up to ~720 chars to reduce API calls.',
           pasteLoad: '📋 Paste & Load', loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
           noNovel: 'No novel loaded',
           emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or tap "Paste & Load" to start listening.',
@@ -554,16 +537,17 @@
           labelBrowserVoice: 'Browser Voice (Prefer zh-TW)', optDefaultVoice: 'System Default Voice',
           labelRate: 'Playback Speed', labelFont: 'Font Size',
           fontSm: 'S', fontMd: 'M', fontLg: 'L', fontXl: 'XL',
-          advancedToggle: (open) => `${open ? '▴' : '▾'} Advanced (Model & Background)`,
+          advancedToggle: (open) => `${open ? '▴' : '▾'} Advanced (Model & Background Image)`,
           labelGeminiModel: 'Gemini TTS Model',
           optModelLite: 'gemini-3.8-flash-lite-tts (Default)', optModelFlash: 'gemini-3.8-flash-tts (Expressive)',
-          labelBgColor: 'Background Color', labelBgPattern: 'Background Pattern',
-          patNone: 'None', patDots: 'Dots', patGrid: 'Grid', patLines: 'Lines',
+          labelBgColor: 'Background Color', labelBgImage: 'Custom Background Image',
+          importBg: 'Import Image', removeBg: 'Remove', labelBgOpacity: 'Image Opacity',
           done: 'Done', engineBrowserShort: 'Browser', engineGeminiShort: 'Gemini',
-          progressFmt: (cur, total, eng, suffix) => `Paragraph ${cur} / ${total} · ${eng}${suffix}`,
-          generating: ' · Generating...',
+          progressFmt: (cur, total, eng, suffix) => `Chunk ${cur} / ${total} · ${eng}${suffix}`,
+          prefetching: ' · Prefetching...',
           toastNoNovel: 'Please load novel text first', toastNeedKey: 'Please enter your Google AI Studio API Key',
           toastQuotaExhausted: 'Quota/Key issue detected. Key box reopened in Settings.',
+          toastBgUpdated: 'Background image updated', toastBgRemoved: 'Background image removed',
           toastPasted: 'Pasted and loaded', toastLoadedInput: 'Loaded text from input',
           toastManualPaste: 'Long-press the box to paste text manually', toastEnterText: 'Please enter novel text first',
           toastLoaded: 'Loaded', toastFinished: 'Finished reading',
@@ -574,7 +558,7 @@
         'zh-TW': {
           docTitle: '長文小說語音朗讀器', headerTitle: '📖 小說語音朗讀器',
           toggleEdit: '編輯／貼上', openSettings: '設定',
-          inputPlaceholder: '請在這裡貼上小說內文…\n載入後會自動依換行或句號分段。',
+          inputPlaceholder: '請在這裡貼上小說內文…\n每段約 720 字自動合併，並預載後面 3 段。',
           pasteLoad: '📋 一鍵貼上並載入', loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
           noNovel: '尚未載入小說',
           emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或點擊「一鍵貼上並載入」開始聽書。',
@@ -588,16 +572,17 @@
           labelBrowserVoice: '瀏覽器語音選擇（優先繁體中文 zh-TW）', optDefaultVoice: '系統預設語音',
           labelRate: '朗讀語速', labelFont: '字體大小',
           fontSm: '小', fontMd: '中', fontLg: '大', fontXl: '特大',
-          advancedToggle: (open) => `${open ? '▴' : '▾'} 進階選項（模型與背景）`,
+          advancedToggle: (open) => `${open ? '▴' : '▾'} 進階選項（模型與背景圖片）`,
           labelGeminiModel: 'Gemini 語音模型',
           optModelLite: 'gemini-3.8-flash-lite-tts（預設・省額度）', optModelFlash: 'gemini-3.8-flash-tts（高表現力）',
-          labelBgColor: '背景顏色', labelBgPattern: '背景圖案',
-          patNone: '純色', patDots: '點陣', patGrid: '格線', patLines: '斜線',
+          labelBgColor: '背景顏色', labelBgImage: '自訂背景圖片',
+          importBg: '匯入圖片', removeBg: '移除', labelBgOpacity: '圖片透明度',
           done: '完成設定', engineBrowserShort: '瀏覽器語音', engineGeminiShort: 'Gemini',
           progressFmt: (cur, total, eng, suffix) => `第 ${cur} / ${total} 段・${eng}${suffix}`,
-          generating: '・生成語音中…',
+          prefetching: '・預載後面段落中…',
           toastNoNovel: '請先載入小說內容', toastNeedKey: '請先在「設定」填入 Google AI Studio API Key',
           toastQuotaExhausted: '偵測到額度或 Key 問題，已於設定重新顯示輸入框。',
+          toastBgUpdated: '已更新背景圖片', toastBgRemoved: '已移除背景圖片',
           toastPasted: '已貼上並載入', toastLoadedInput: '已載入輸入框內容',
           toastManualPaste: '請長按輸入框手動貼上文字', toastEnterText: '請先輸入小說文字',
           toastLoaded: '已載入', toastFinished: '已朗讀完畢',
@@ -608,20 +593,11 @@
       };
 
       let state = {
-        uiLang: 'en',
-        rawText: '',
-        paragraphs: [],
-        currentIndex: 0,
-        engine: 'browser',
-        geminiApiKey: '',
-        quotaExhausted: false,
-        geminiModel: 'gemini-3.8-flash-lite-tts',
-        geminiVoice: 'Neno',
-        rate: 1.0,
-        voiceURI: '',
-        fontSize: '19px',
-        bgColor: 'dark',
-        bgPattern: 'none'
+        uiLang: 'en', rawText: '', paragraphs: [], currentIndex: 0,
+        engine: 'browser', geminiApiKey: '', quotaExhausted: false,
+        geminiModel: 'gemini-3.8-flash-lite-tts', geminiVoice: 'Neno',
+        rate: 1.0, voiceURI: '', fontSize: '19px',
+        bgColor: 'dark', bgImageDataUrl: '', bgOpacity: 0.22
       };
 
       let forceShowKeyInput = false;
@@ -630,8 +606,10 @@
       let isManualCancel = false;
       let voices = [];
       let sessionToken = 0;
-      let currentAudio = null;
-      let currentAudioUrl = null;
+
+      const audioCache = new Map();
+      const sharedAudio = new Audio();
+      sharedAudio.playsInline = true;
 
       const $ = (id) => document.getElementById(id);
       const editorView = $('editor-view');
@@ -652,10 +630,11 @@
       const browserVoiceGroup = $('browser-voice-group');
       const voiceSelect = $('voice-select');
       const advancedBox = $('advanced-box');
+      const bgImageInput = $('bg-image-input');
+      const bgOpacityRange = $('bg-opacity-range');
       const rateOptions = document.querySelectorAll('#rate-options .option-btn');
       const fontOptions = document.querySelectorAll('#font-options .option-btn');
       const bgColorSwatches = document.querySelectorAll('#bg-color-options .swatch-btn');
-      const bgPatternBtns = document.querySelectorAll('#bg-pattern-options .option-btn');
       const btnPlayPause = $('btn-play-pause');
       const toastEl = $('toast');
 
@@ -675,17 +654,27 @@
             engine: state.engine, geminiApiKey: state.geminiApiKey, quotaExhausted: state.quotaExhausted,
             geminiModel: state.geminiModel, geminiVoice: state.geminiVoice, rate: state.rate,
             voiceURI: state.voiceURI, fontSize: state.fontSize,
-            bgColor: state.bgColor, bgPattern: state.bgPattern
+            bgColor: state.bgColor, bgImageDataUrl: state.bgImageDataUrl, bgOpacity: state.bgOpacity
           }));
-        } catch (e) {}
+        } catch (e) {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              uiLang: state.uiLang, rawText: state.rawText, currentIndex: state.currentIndex,
+              engine: state.engine, geminiApiKey: state.geminiApiKey, quotaExhausted: state.quotaExhausted,
+              geminiModel: state.geminiModel, geminiVoice: state.geminiVoice, rate: state.rate,
+              voiceURI: state.voiceURI, fontSize: state.fontSize,
+              bgColor: state.bgColor, bgImageDataUrl: '', bgOpacity: state.bgOpacity
+            }));
+          } catch (_) {}
+        }
       }
 
       function loadState() {
         try {
           const saved = localStorage.getItem(STORAGE_KEY)
-            || localStorage.getItem('ios_novel_tts_reader_v3')
-            || localStorage.getItem('ios_novel_tts_reader_v2')
-            || localStorage.getItem('ios_novel_tts_reader_v1');
+            || localStorage.getItem('ios_novel_tts_reader_v5')
+            || localStorage.getItem('ios_novel_tts_reader_v4')
+            || localStorage.getItem('ios_novel_tts_reader_v3');
           if (saved) {
             const p = JSON.parse(saved);
             state.uiLang = p.uiLang === 'zh-TW' ? 'zh-TW' : 'en';
@@ -699,8 +688,9 @@
             state.rate = p.rate || 1.0;
             state.voiceURI = p.voiceURI || '';
             state.fontSize = p.fontSize || '19px';
-            state.bgColor = BG_THEMES[p.bgColor] ? p.bgColor : (p.darkMode === false ? 'paper' : 'dark');
-            state.bgPattern = ['none', 'dots', 'grid', 'lines'].includes(p.bgPattern) ? p.bgPattern : 'none';
+            state.bgColor = BG_THEMES[p.bgColor] ? p.bgColor : 'dark';
+            state.bgImageDataUrl = p.bgImageDataUrl || '';
+            state.bgOpacity = typeof p.bgOpacity === 'number' ? p.bgOpacity : 0.22;
           }
         } catch (e) {}
       }
@@ -714,32 +704,24 @@
         root.setProperty('--text-color', theme.text);
         root.setProperty('--text-muted', theme.muted);
         root.setProperty('--border-color', theme.border);
-        root.setProperty('--pattern-color', theme.pattern);
         root.setProperty('--accent-color', theme.accent);
         root.setProperty('--highlight-border', theme.accent);
         root.setProperty('--highlight-bg', theme.highlightBg);
         root.setProperty('--font-size', state.fontSize);
-
-        document.body.classList.remove('pattern-none', 'pattern-dots', 'pattern-grid', 'pattern-lines');
-        document.body.classList.add(`pattern-${state.bgPattern}`);
+        root.setProperty('--bg-opacity', String(state.bgOpacity));
+        root.setProperty('--bg-image', state.bgImageDataUrl ? `url("${state.bgImageDataUrl}")` : 'none');
+        bgOpacityRange.value = String(state.bgOpacity);
       }
 
       function syncKeyVisibility() {
         const L = t();
         const hasKey = Boolean((state.geminiApiKey || '').trim());
         const shouldShowInput = !hasKey || state.quotaExhausted || forceShowKeyInput;
-
         keySavedView.style.display = hasKey ? 'flex' : 'none';
         keyInputView.style.display = shouldShowInput ? 'flex' : 'none';
         $('btn-replace-key').textContent = L.replaceKey;
-
-        if (state.quotaExhausted) {
-          keyStatusBadge.textContent = L.keyQuotaLow;
-          keyStatusBadge.classList.add('warn');
-        } else {
-          keyStatusBadge.textContent = L.keySavedOk;
-          keyStatusBadge.classList.remove('warn');
-        }
+        keyStatusBadge.textContent = state.quotaExhausted ? L.keyQuotaLow : L.keySavedOk;
+        keyStatusBadge.classList.toggle('warn', state.quotaExhausted);
       }
 
       function applyLanguageUI() {
@@ -775,9 +757,10 @@
         $('opt-model-lite').textContent = L.optModelLite;
         $('opt-model-flash').textContent = L.optModelFlash;
         $('label-bg-color').textContent = L.labelBgColor;
-        $('label-bg-pattern').textContent = L.labelBgPattern;
-        $('pat-none').textContent = L.patNone; $('pat-dots').textContent = L.patDots;
-        $('pat-grid').textContent = L.patGrid; $('pat-lines').textContent = L.patLines;
+        $('label-bg-image').textContent = L.labelBgImage;
+        $('btn-import-bg').childNodes[0].nodeValue = L.importBg + ' ';
+        $('btn-clear-bg').textContent = L.removeBg;
+        $('label-bg-opacity').textContent = L.labelBgOpacity;
         $('btn-close-settings').textContent = L.done;
         uiLangSelect.value = state.uiLang;
         syncKeyVisibility();
@@ -789,46 +772,49 @@
 
       function splitTextIntoParagraphs(text) {
         if (!text || !text.trim()) return [];
-        const lines = text.split(/\r?\n+/);
+        const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
         const result = [];
-        for (let line of lines) {
-          line = line.trim();
-          if (!line) continue;
-          if (line.length <= 120) {
-            result.push(line);
+        let buffer = '';
+        for (const line of lines) {
+          const candidate = buffer ? `${buffer}\n${line}` : line;
+          if (candidate.length <= MAX_CHUNK_CHARS) {
+            buffer = candidate;
           } else {
-            const sentences = line.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [line];
-            let buffer = '';
-            for (const s of sentences) {
-              if ((buffer + s).length > 120 && buffer.length > 0) {
-                result.push(buffer.trim());
-                buffer = s;
-              } else {
-                buffer += s;
+            if (buffer) result.push(buffer);
+            if (line.length <= MAX_CHUNK_CHARS) {
+              buffer = line;
+            } else {
+              const parts = line.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [line];
+              let chunk = '';
+              for (const s of parts) {
+                if ((chunk + s).length > MAX_CHUNK_CHARS && chunk) {
+                  result.push(chunk.trim());
+                  chunk = s;
+                } else {
+                  chunk += s;
+                }
               }
+              buffer = chunk.trim();
             }
-            if (buffer.trim()) result.push(buffer.trim());
           }
         }
+        if (buffer) result.push(buffer);
         return result;
       }
 
       function renderParagraphs() {
         const L = t();
         paragraphsContainer.innerHTML = '';
-        if (state.paragraphs.length === 0) {
+        if (!state.paragraphs.length) {
           paragraphsContainer.innerHTML = `<div class="empty-state">${L.emptyHtml}</div>`;
           progressInfo.textContent = L.noNovel;
           return;
         }
-        if (state.currentIndex >= state.paragraphs.length) state.currentIndex = state.paragraphs.length - 1;
-        if (state.currentIndex < 0) state.currentIndex = 0;
-
+        state.currentIndex = Math.max(0, Math.min(state.currentIndex, state.paragraphs.length - 1));
         const frag = document.createDocumentFragment();
         state.paragraphs.forEach((pText, idx) => {
           const div = document.createElement('div');
           div.className = 'paragraph-item' + (idx === state.currentIndex ? ' active' : '');
-          div.dataset.index = idx;
           div.textContent = pText;
           div.addEventListener('click', () => {
             state.currentIndex = idx;
@@ -844,7 +830,7 @@
 
       function updateProgressText(suffix = '') {
         const L = t();
-        if (state.paragraphs.length === 0) {
+        if (!state.paragraphs.length) {
           progressInfo.textContent = L.noNovel;
         } else {
           const eng = state.engine === 'gemini' ? `${L.engineGeminiShort} (${state.geminiVoice})` : L.engineBrowserShort;
@@ -855,19 +841,16 @@
       function updateHighlightAndScroll(smooth = true) {
         const items = paragraphsContainer.querySelectorAll('.paragraph-item');
         items.forEach((el, idx) => {
-          if (idx === state.currentIndex) {
-            el.classList.add('active');
-            el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
-          } else {
-            el.classList.remove('active');
-          }
+          const active = idx === state.currentIndex;
+          el.classList.toggle('active', active);
+          if (active) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
         });
         updateProgressText();
       }
 
       function populateVoices() {
         voices = synth.getVoices();
-        if (!voices || voices.length === 0) return;
+        if (!voices?.length) return;
         const sorted = [...voices].sort((a, b) => {
           const score = (v) => {
             const lang = (v.lang || '').toLowerCase();
@@ -888,24 +871,22 @@
         });
         if (state.voiceURI && sorted.some(v => v.voiceURI === state.voiceURI)) {
           voiceSelect.value = state.voiceURI;
-        } else if (sorted.length > 0) {
+        } else if (sorted.length) {
           state.voiceURI = sorted[0].voiceURI;
           voiceSelect.value = state.voiceURI;
         }
       }
-
       if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = populateVoices;
 
-      function cleanupAudio() {
-        if (currentAudio) { currentAudio.pause(); currentAudio.src = ''; currentAudio = null; }
-        if (currentAudioUrl) { URL.revokeObjectURL(currentAudioUrl); currentAudioUrl = null; }
-      }
+      function clearAudioCache() { audioCache.clear(); }
 
       function stopSpeechOnly() {
         sessionToken += 1;
         isManualCancel = true;
         if (synth.speaking || synth.pending) synth.cancel();
-        cleanupAudio();
+        sharedAudio.pause();
+        sharedAudio.onended = null;
+        sharedAudio.onerror = null;
       }
 
       function updatePlayButtonUI() {
@@ -928,14 +909,14 @@
         return URL.createObjectURL(new Blob([wavHeader, pcmBytes], { type: 'audio/wav' }));
       }
 
-      async function fetchGeminiSpeech(text) {
+      async function requestGeminiAudioUrl(text) {
         const L = t();
         const apiKey = (state.geminiApiKey || '').trim();
         if (!apiKey) throw new Error(L.errMissingKey);
 
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const payload = {
-          contents: [{ role: 'user', parts: [{ text: `Read the following text naturally without adding intro or outro:\n${text}` }] }],
+          contents: [{ role: 'user', parts: [{ text: `Read naturally without intro or outro:\n${text}` }] }],
           generationConfig: {
             responseModalities: ['AUDIO'],
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: state.geminiVoice } } }
@@ -974,9 +955,34 @@
         return pcmBase64ToWavUrl(audioPart.inlineData.data, 24000);
       }
 
+      function cacheKeyFor(index) {
+        const text = state.paragraphs[index] || '';
+        return `${state.geminiModel}|${state.geminiVoice}|${index}|${text.length}|${text.slice(0, 24)}`;
+      }
+
+      function getCachedAudioUrl(index) {
+        if (index < 0 || index >= state.paragraphs.length) return Promise.reject(new Error('Out of range'));
+        const key = cacheKeyFor(index);
+        if (!audioCache.has(key)) {
+          const promise = requestGeminiAudioUrl(state.paragraphs[index]).catch(err => {
+            audioCache.delete(key);
+            throw err;
+          });
+          audioCache.set(key, promise);
+        }
+        return audioCache.get(key);
+      }
+
+      function prefetchAhead(fromIndex) {
+        if (state.engine !== 'gemini' || !state.geminiApiKey.trim()) return;
+        for (let i = fromIndex + 1; i <= Math.min(state.paragraphs.length - 1, fromIndex + PREFETCH_AHEAD); i++) {
+          getCachedAudioUrl(i).catch(() => {});
+        }
+      }
+
       function startSpeakingFromCurrent() {
         const L = t();
-        if (state.paragraphs.length === 0) return showToast(L.toastNoNovel);
+        if (!state.paragraphs.length) return showToast(L.toastNoNovel);
         if (state.engine === 'gemini' && !state.geminiApiKey.trim()) {
           forceShowKeyInput = true;
           showToast(L.toastNeedKey);
@@ -989,15 +995,20 @@
         isPlaying = true;
         updatePlayButtonUI();
         updateHighlightAndScroll(true);
-        setTimeout(() => { if (isPlaying && token === sessionToken) speakParagraph(token); }, 60);
+        setTimeout(() => { if (isPlaying && token === sessionToken) speakParagraph(token); }, 30);
       }
 
       function advanceOrFinish(token) {
         if (!isPlaying || token !== sessionToken) return;
         if (state.currentIndex < state.paragraphs.length - 1) {
-          state.currentIndex += 1; saveState(); updateHighlightAndScroll(true); speakParagraph(token);
+          state.currentIndex += 1;
+          saveState();
+          updateHighlightAndScroll(true);
+          speakParagraph(token);
         } else {
-          isPlaying = false; updatePlayButtonUI(); showToast(t().toastFinished);
+          isPlaying = false;
+          updatePlayButtonUI();
+          showToast(t().toastFinished);
         }
       }
 
@@ -1014,34 +1025,48 @@
         synth.speak(utter);
       }
 
-      async function speakGeminiParagraph(token, text) {
+      async function speakGeminiParagraph(token, index) {
         const L = t();
-        updateProgressText(L.generating);
+        const wasCached = audioCache.has(cacheKeyFor(index));
+        if (!wasCached) updateProgressText(L.prefetching);
+
         try {
-          const audioUrl = await fetchGeminiSpeech(text);
-          if (!isPlaying || token !== sessionToken) { URL.revokeObjectURL(audioUrl); return; }
-          cleanupAudio();
-          currentAudioUrl = audioUrl;
-          const audio = new Audio(audioUrl);
-          currentAudio = audio;
-          audio.playbackRate = state.rate;
-          audio.onended = () => { cleanupAudio(); advanceOrFinish(token); };
-          audio.onerror = () => { cleanupAudio(); if (token === sessionToken) { showToast(L.toastAudioFail); isPlaying = false; updatePlayButtonUI(); } };
+          const audioUrl = await getCachedAudioUrl(index);
+          if (!isPlaying || token !== sessionToken) return;
+          prefetchAhead(index);
+
+          sharedAudio.src = audioUrl;
+          sharedAudio.playbackRate = state.rate;
+          sharedAudio.onended = () => advanceOrFinish(token);
+          sharedAudio.onerror = () => {
+            if (token !== sessionToken) return;
+            showToast(L.toastAudioFail);
+            isPlaying = false;
+            updatePlayButtonUI();
+          };
+
           updateProgressText('');
-          await audio.play();
+          await sharedAudio.play();
         } catch (err) {
           if (token !== sessionToken) return;
           showToast(err.message || L.toastApiFail);
-          isPlaying = false; updatePlayButtonUI(); updateProgressText('');
+          isPlaying = false;
+          updatePlayButtonUI();
+          updateProgressText('');
         }
       }
 
       function speakParagraph(token) {
         if (!isPlaying || token !== sessionToken || state.currentIndex >= state.paragraphs.length) {
-          isPlaying = false; updatePlayButtonUI(); return;
+          isPlaying = false;
+          updatePlayButtonUI();
+          return;
         }
-        const text = state.paragraphs[state.currentIndex];
-        state.engine === 'gemini' ? speakGeminiParagraph(token, text) : speakBrowserParagraph(token, text);
+        if (state.engine === 'gemini') {
+          speakGeminiParagraph(token, state.currentIndex);
+        } else {
+          speakBrowserParagraph(token, state.paragraphs[state.currentIndex]);
+        }
       }
 
       function pauseReading() { isPlaying = false; stopSpeechOnly(); updatePlayButtonUI(); saveState(); }
@@ -1064,8 +1089,6 @@
         rateOptions.forEach(btn => btn.classList.toggle('selected', parseFloat(btn.dataset.rate) === state.rate));
         fontOptions.forEach(btn => btn.classList.toggle('selected', btn.dataset.size === state.fontSize));
         bgColorSwatches.forEach(btn => btn.classList.toggle('selected', btn.dataset.bg === state.bgColor));
-        bgPatternBtns.forEach(btn => btn.classList.toggle('selected', btn.dataset.pattern === state.bgPattern));
-
         const isGemini = state.engine === 'gemini';
         geminiBox.classList.toggle('active', isGemini);
         browserVoiceGroup.style.display = isGemini ? 'none' : 'flex';
@@ -1079,6 +1102,7 @@
           state.geminiApiKey = nextKey;
           state.quotaExhausted = false;
           forceShowKeyInput = false;
+          clearAudioCache();
         } else if (nextKey) {
           forceShowKeyInput = false;
         }
@@ -1089,6 +1113,7 @@
       function loadNovelFromString(text, resetIndex = true) {
         state.rawText = text;
         state.paragraphs = splitTextIntoParagraphs(text);
+        clearAudioCache();
         if (resetIndex) state.currentIndex = 0;
         saveState(); renderParagraphs(); showReader(); updateHighlightAndScroll(false);
       }
@@ -1126,39 +1151,54 @@
       });
 
       $('btn-open-settings').addEventListener('click', openSettings);
-      $('btn-replace-key').addEventListener('click', () => {
-        forceShowKeyInput = true;
-        geminiApiKeyInput.value = state.geminiApiKey;
-        syncKeyVisibility();
-        geminiApiKeyInput.focus();
-      });
-      $('btn-toggle-advanced').addEventListener('click', () => {
-        advancedOpen = !advancedOpen;
-        applySettingsUI();
-      });
+      $('btn-replace-key').addEventListener('click', () => { forceShowKeyInput = true; geminiApiKeyInput.value = state.geminiApiKey; syncKeyVisibility(); geminiApiKeyInput.focus(); });
+      $('btn-toggle-advanced').addEventListener('click', () => { advancedOpen = !advancedOpen; applySettingsUI(); });
 
-      function closeSettings() {
-        commitApiKeyFromInput();
-        settingsOverlay.classList.remove('open');
-      }
+      function closeSettings() { commitApiKeyFromInput(); settingsOverlay.classList.remove('open'); }
       $('btn-close-settings').addEventListener('click', closeSettings);
       settingsOverlay.addEventListener('click', (e) => { if (e.target === settingsOverlay) closeSettings(); });
 
       uiLangSelect.addEventListener('change', () => { state.uiLang = uiLangSelect.value === 'zh-TW' ? 'zh-TW' : 'en'; applyLanguageUI(); saveState(); });
-      engineSelect.addEventListener('change', () => { state.engine = engineSelect.value; applySettingsUI(); saveState(); if (isPlaying) startSpeakingFromCurrent(); });
+      engineSelect.addEventListener('change', () => { state.engine = engineSelect.value; clearAudioCache(); applySettingsUI(); saveState(); if (isPlaying) startSpeakingFromCurrent(); });
       geminiApiKeyInput.addEventListener('change', commitApiKeyFromInput);
-      geminiModelSelect.addEventListener('change', () => { state.geminiModel = geminiModelSelect.value; saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
-      geminiVoiceSelect.addEventListener('change', () => { state.geminiVoice = geminiVoiceSelect.value; saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
+      geminiModelSelect.addEventListener('change', () => { state.geminiModel = geminiModelSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
+      geminiVoiceSelect.addEventListener('change', () => { state.geminiVoice = geminiVoiceSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
 
       rateOptions.forEach(btn => btn.addEventListener('click', () => {
         state.rate = parseFloat(btn.dataset.rate); applySettingsUI(); saveState();
-        if (currentAudio) currentAudio.playbackRate = state.rate;
+        sharedAudio.playbackRate = state.rate;
         if (isPlaying && state.engine === 'browser') startSpeakingFromCurrent();
       }));
       fontOptions.forEach(btn => btn.addEventListener('click', () => { state.fontSize = btn.dataset.size; applySettingsUI(); saveState(); }));
       bgColorSwatches.forEach(btn => btn.addEventListener('click', () => { state.bgColor = btn.dataset.bg; applySettingsUI(); saveState(); }));
-      bgPatternBtns.forEach(btn => btn.addEventListener('click', () => { state.bgPattern = btn.dataset.pattern; applySettingsUI(); saveState(); }));
       voiceSelect.addEventListener('change', () => { state.voiceURI = voiceSelect.value; saveState(); if (isPlaying && state.engine === 'browser') startSpeakingFromCurrent(); });
+
+      bgImageInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          state.bgImageDataUrl = String(reader.result || '');
+          applyThemeAndBackground();
+          saveState();
+          showToast(t().toastBgUpdated);
+        };
+        reader.readAsDataURL(file);
+      });
+
+      $('btn-clear-bg').addEventListener('click', () => {
+        state.bgImageDataUrl = '';
+        bgImageInput.value = '';
+        applyThemeAndBackground();
+        saveState();
+        showToast(t().toastBgRemoved);
+      });
+
+      bgOpacityRange.addEventListener('input', () => {
+        state.bgOpacity = parseFloat(bgOpacityRange.value);
+        applyThemeAndBackground();
+        saveState();
+      });
 
       loadState();
       applySettingsUI();
