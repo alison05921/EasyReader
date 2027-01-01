@@ -208,8 +208,9 @@
     }
 
     .settings-group { display: flex; flex-direction: column; gap: 7px; }
-    .settings-label { font-size: 14px; color: var(--text-muted); font-weight: 600; }
+    .settings-label { font-size: 14px; color: var(--text-muted); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
     .settings-hint { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+    .range-value { color: var(--accent-color); font-weight: 700; font-size: 13px; }
 
     .option-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
@@ -257,6 +258,8 @@
       font-size: 15px;
       outline: none;
     }
+
+    input[type="range"] { padding: 8px 0; background: transparent; border: none; }
 
     .gemini-box, .advanced-box {
       display: none;
@@ -367,7 +370,7 @@
 
   <main>
     <section id="editor-view">
-      <textarea id="novel-input" placeholder="Paste novel text here...&#10;Chunks target 500-700 chars, preserve line breaks, and split on chapters."></textarea>
+      <textarea id="novel-input" placeholder="Paste novel text here...&#10;Smart chunking keeps sentences intact, preserves line breaks, and splits on chapters."></textarea>
       <div class="editor-btn-row">
         <button class="btn-primary" id="btn-paste-load">📋 Paste &amp; Load</button>
         <button class="btn-secondary" id="btn-load-text">Load Text</button>
@@ -445,6 +448,17 @@
       </div>
 
       <div class="settings-group">
+        <div class="settings-label">
+          <span id="label-chunk-size">Target Chunk Length</span>
+          <span class="range-value" id="chunk-size-value">600 chars</span>
+        </div>
+        <input type="range" id="chunk-size-range" min="200" max="1200" step="50" value="600" />
+        <div class="settings-hint" id="hint-chunk-size">
+          Splits cleanly at paragraph or sentence endings around this length.
+        </div>
+      </div>
+
+      <div class="settings-group">
         <div class="settings-label" id="label-rate">Playback Speed</div>
         <div class="option-row" id="rate-options">
           <button class="option-btn" data-rate="0.8">0.8x</button>
@@ -508,10 +522,7 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'ios_novel_tts_reader_v8';
-      const MIN_CHUNK_CHARS = 500;
-      const TARGET_CHUNK_CHARS = 620;
-      const MAX_CHUNK_CHARS = 700;
+      const STORAGE_KEY = 'ios_novel_tts_reader_v9';
       const PREFETCH_AHEAD = 3;
       const synth = window.speechSynthesis;
 
@@ -526,7 +537,7 @@
         en: {
           docTitle: 'Novel Voice Reader', headerTitle: '📖 Novel Voice Reader',
           toggleEdit: 'Edit / Paste', openSettings: 'Settings',
-          inputPlaceholder: 'Paste novel text here...\nChunks target 500-700 chars, preserve line breaks, and split on chapters.',
+          inputPlaceholder: 'Paste novel text here...\nSmart chunking keeps sentences intact, preserves line breaks, and splits on chapters.',
           pasteLoad: '📋 Paste & Load', loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
           noNovel: 'No novel loaded',
           emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or tap "Paste & Load" to start listening.',
@@ -538,6 +549,9 @@
           keySavedOk: 'API Key Saved · Quota OK', keyQuotaLow: 'Quota / Key Issue · Re-enter',
           replaceKey: 'Change Key', labelGeminiVoice: 'Google AI Voice',
           labelBrowserVoice: 'Browser Voice (Prefer zh-TW)', optDefaultVoice: 'System Default Voice',
+          labelChunkSize: 'Target Chunk Length',
+          chunkSizeFmt: (n) => `${n} chars`,
+          hintChunkSize: 'Splits cleanly at paragraph or sentence endings around this length.',
           labelRate: 'Playback Speed', labelFont: 'Font Size',
           fontSm: 'S', fontMd: 'M', fontLg: 'L', fontXl: 'XL',
           advancedToggle: (open) => `${open ? '▴' : '▾'} Advanced (Model & Background Image)`,
@@ -554,6 +568,7 @@
           toastPasted: 'Pasted and loaded', toastLoadedInput: 'Loaded text from input',
           toastManualPaste: 'Long-press the box to paste text manually', toastEnterText: 'Please enter novel text first',
           toastLoaded: 'Loaded', toastFinished: 'Finished reading',
+          toastRechunked: (n) => `Re-chunked around ${n} chars`,
           toastAudioFail: 'Audio playback failed', toastApiFail: 'Google AI TTS request failed',
           errMissingKey: 'Please enter Google AI Studio API Key in Settings',
           errApiStatus: (status, msg) => `API Error (${status}): ${msg}`, errNoAudio: 'No audio data returned'
@@ -561,7 +576,7 @@
         'zh-TW': {
           docTitle: '長文小說語音朗讀器', headerTitle: '📖 小說語音朗讀器',
           toggleEdit: '編輯／貼上', openSettings: '設定',
-          inputPlaceholder: '請在這裡貼上小說內文…\n每段約 500–700 字、保留段內換行，遇章節自動分段。',
+          inputPlaceholder: '請在這裡貼上小說內文…\n系統會智慧分段、避免切斷句子並保留原本換行，遇章節自動分段。',
           pasteLoad: '📋 一鍵貼上並載入', loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
           noNovel: '尚未載入小說',
           emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或點擊「一鍵貼上並載入」開始聽書。',
@@ -573,6 +588,9 @@
           keySavedOk: '已儲存 Key・額度正常', keyQuotaLow: '額度不足或 Key 失效・請重新輸入',
           replaceKey: '更換 Key', labelGeminiVoice: 'Google AI 語音角色',
           labelBrowserVoice: '瀏覽器語音選擇（優先繁體中文 zh-TW）', optDefaultVoice: '系統預設語音',
+          labelChunkSize: '每段目標字數',
+          chunkSizeFmt: (n) => `${n} 字`,
+          hintChunkSize: '優先在段落或完整句尾分段，不會從句子中間硬切。',
           labelRate: '朗讀語速', labelFont: '字體大小',
           fontSm: '小', fontMd: '中', fontLg: '大', fontXl: '特大',
           advancedToggle: (open) => `${open ? '▴' : '▾'} 進階選項（模型與背景圖片）`,
@@ -589,6 +607,7 @@
           toastPasted: '已貼上並載入', toastLoadedInput: '已載入輸入框內容',
           toastManualPaste: '請長按輸入框手動貼上文字', toastEnterText: '請先輸入小說文字',
           toastLoaded: '已載入', toastFinished: '已朗讀完畢',
+          toastRechunked: (n) => `已重新分段（每段約 ${n} 字）`,
           toastAudioFail: '音訊播放失敗', toastApiFail: 'Google AI 語音呼叫失敗',
           errMissingKey: '請先在「設定」輸入 Google AI Studio API Key',
           errApiStatus: (status, msg) => `API 錯誤 (${status})：${msg}`, errNoAudio: '回應中沒有音訊資料'
@@ -599,6 +618,7 @@
         uiLang: 'en', rawText: '', paragraphs: [], currentIndex: 0,
         engine: 'browser', geminiApiKey: '', quotaExhausted: false,
         geminiModel: 'gemini-3.8-flash-lite-tts', geminiVoice: 'Neno',
+        chunkTarget: 600,
         rate: 1.0, voiceURI: '', fontSize: '19px',
         bgColor: 'dark', bgImageDataUrl: '', bgOpacity: 0.22
       };
@@ -632,6 +652,8 @@
       const geminiVoiceSelect = $('gemini-voice-select');
       const browserVoiceGroup = $('browser-voice-group');
       const voiceSelect = $('voice-select');
+      const chunkSizeRange = $('chunk-size-range');
+      const chunkSizeValue = $('chunk-size-value');
       const advancedBox = $('advanced-box');
       const bgImageInput = $('bg-image-input');
       const bgOpacityRange = $('bg-opacity-range');
@@ -651,23 +673,19 @@
       }
 
       function saveState() {
+        const base = {
+          uiLang: state.uiLang, rawText: state.rawText, currentIndex: state.currentIndex,
+          engine: state.engine, geminiApiKey: state.geminiApiKey, quotaExhausted: state.quotaExhausted,
+          geminiModel: state.geminiModel, geminiVoice: state.geminiVoice,
+          chunkTarget: state.chunkTarget, rate: state.rate,
+          voiceURI: state.voiceURI, fontSize: state.fontSize,
+          bgColor: state.bgColor, bgImageDataUrl: state.bgImageDataUrl, bgOpacity: state.bgOpacity
+        };
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            uiLang: state.uiLang, rawText: state.rawText, currentIndex: state.currentIndex,
-            engine: state.engine, geminiApiKey: state.geminiApiKey, quotaExhausted: state.quotaExhausted,
-            geminiModel: state.geminiModel, geminiVoice: state.geminiVoice, rate: state.rate,
-            voiceURI: state.voiceURI, fontSize: state.fontSize,
-            bgColor: state.bgColor, bgImageDataUrl: state.bgImageDataUrl, bgOpacity: state.bgOpacity
-          }));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(base));
         } catch (e) {
           try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify({
-              uiLang: state.uiLang, rawText: state.rawText, currentIndex: state.currentIndex,
-              engine: state.engine, geminiApiKey: state.geminiApiKey, quotaExhausted: state.quotaExhausted,
-              geminiModel: state.geminiModel, geminiVoice: state.geminiVoice, rate: state.rate,
-              voiceURI: state.voiceURI, fontSize: state.fontSize,
-              bgColor: state.bgColor, bgImageDataUrl: '', bgOpacity: state.bgOpacity
-            }));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...base, bgImageDataUrl: '' }));
           } catch (_) {}
         }
       }
@@ -675,6 +693,7 @@
       function loadState() {
         try {
           const saved = localStorage.getItem(STORAGE_KEY)
+            || localStorage.getItem('ios_novel_tts_reader_v8')
             || localStorage.getItem('ios_novel_tts_reader_v7')
             || localStorage.getItem('ios_novel_tts_reader_v6')
             || localStorage.getItem('ios_novel_tts_reader_v5')
@@ -690,6 +709,8 @@
             state.quotaExhausted = Boolean(p.quotaExhausted);
             state.geminiModel = p.geminiModel || 'gemini-3.8-flash-lite-tts';
             state.geminiVoice = p.geminiVoice || 'Neno';
+            state.chunkTarget = (typeof p.chunkTarget === 'number' && p.chunkTarget >= 200 && p.chunkTarget <= 1200)
+              ? p.chunkTarget : 600;
             state.rate = p.rate || 1.0;
             state.voiceURI = p.voiceURI || '';
             state.fontSize = p.fontSize || '19px';
@@ -753,6 +774,10 @@
         $('label-gemini-voice').textContent = L.labelGeminiVoice;
         $('label-browser-voice').textContent = L.labelBrowserVoice;
         if ($('opt-default-voice')) $('opt-default-voice').textContent = L.optDefaultVoice;
+        $('label-chunk-size').textContent = L.labelChunkSize;
+        chunkSizeRange.value = String(state.chunkTarget);
+        chunkSizeValue.textContent = L.chunkSizeFmt(state.chunkTarget);
+        $('hint-chunk-size').textContent = L.hintChunkSize;
         $('label-rate').textContent = L.labelRate;
         $('label-font').textContent = L.labelFont;
         $('font-sm').textContent = L.fontSm; $('font-md').textContent = L.fontMd;
@@ -775,6 +800,7 @@
         if (emptyEl) emptyEl.innerHTML = L.emptyHtml;
       }
 
+      // ===== 優化後的智慧分段邏輯 =====
       function isChapterBoundary(line) {
         const s = line.trim();
         if (!s) return false;
@@ -785,68 +811,136 @@
         return false;
       }
 
-      function splitLongText(text) {
-        const sentences = text.match(/[^。！？；!?;\n]+[。！？；!?;\n]*/g) || [text];
-        const chunks = [];
-        let buf = '';
+      // 依序以「完整句子(含句尾引號) → 次要標點(逗號/分號/破折號) → 硬切」拆解單一超長段落
+      function splitSingleLongLine(line, target, maxChars) {
+        const sentenceUnits = line.match(/[^。！？；!?;…]+(?:[。！？；!?;…]+[」』”’"')\]）]*|$)/g) || [line];
+        const pieces = [];
 
-        for (const raw of sentences) {
-          const s = raw.trim();
-          if (!s) continue;
-          if ((buf + s).length <= MAX_CHUNK_CHARS) {
-            buf += (buf ? '\n' : '') + s;
-            if (buf.length >= TARGET_CHUNK_CHARS && /[。！？；!?;」』”’)]$/.test(s)) {
-              chunks.push(buf);
-              buf = '';
-            }
+        for (const unit of sentenceUnits) {
+          const u = unit.trim();
+          if (!u) continue;
+          if (u.length <= maxChars) {
+            pieces.push(u);
           } else {
-            if (buf.length >= MIN_CHUNK_CHARS) {
-              chunks.push(buf);
-              buf = s;
-            } else if (buf) {
-              const combined = buf + '\n' + s;
-              for (let i = 0; i < combined.length; i += MAX_CHUNK_CHARS) {
-                const piece = combined.slice(i, i + MAX_CHUNK_CHARS).trim();
-                if (piece) chunks.push(piece);
-              }
-              buf = '';
-            } else {
-              for (let i = 0; i < s.length; i += MAX_CHUNK_CHARS) {
-                const piece = s.slice(i, i + MAX_CHUNK_CHARS).trim();
-                if (piece) chunks.push(piece);
+            // 單句本身超過上限，退而求其次依逗號、分號等次要標點切分
+            const clauses = u.match(/[^，、；,;—]+(?:[，、；,;—]+[」』”’"')\]）]*|$)/g) || [u];
+            let subBuf = '';
+            for (const c of clauses) {
+              if (!c) continue;
+              if (c.length > maxChars) {
+                if (subBuf) { pieces.push(subBuf); subBuf = ''; }
+                for (let i = 0; i < c.length; i += maxChars) {
+                  pieces.push(c.slice(i, i + maxChars).trim());
+                }
+              } else if ((subBuf + c).length <= maxChars) {
+                subBuf += c;
+                if (subBuf.length >= target) {
+                  pieces.push(subBuf.trim());
+                  subBuf = '';
+                }
+              } else {
+                if (subBuf) pieces.push(subBuf.trim());
+                subBuf = c;
               }
             }
+            if (subBuf.trim()) pieces.push(subBuf.trim());
           }
         }
-        if (buf.trim()) chunks.push(buf.trim());
+
+        const chunks = [];
+        let buf = '';
+        for (const p of pieces) {
+          if (!buf) {
+            buf = p;
+          } else if (buf.length + p.length <= maxChars) {
+            buf += p;
+          } else {
+            chunks.push(buf);
+            buf = p;
+          }
+        }
+        if (buf) chunks.push(buf);
         return chunks;
+      }
+
+      // 保留自然段落換行，依 target 字數打包區塊
+      function packLinesIntoChunks(lines, target) {
+        const softMax = Math.round(target * 1.15);
+        const hardMax = Math.round(target * 1.3);
+        const minAccept = Math.round(target * 0.72);
+        const result = [];
+        let buf = '';
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+
+          // 單一自然段就超過硬上限 → 先把前面的 buf 收尾，再智慧切這個超長段
+          if (line.length > hardMax) {
+            if (buf) { result.push(buf); buf = ''; }
+            result.push(...splitSingleLongLine(line, target, hardMax));
+            continue;
+          }
+
+          if (!buf) {
+            buf = line;
+            continue;
+          }
+
+          const combinedLen = buf.length + 1 + line.length;
+          if (combinedLen <= target) {
+            buf += '\n' + line;
+          } else if (combinedLen <= softMax && buf.length < minAccept) {
+            // 前面太短時，允許稍微超過目標值，保持段落平衡
+            buf += '\n' + line;
+          } else {
+            result.push(buf);
+            buf = line;
+          }
+        }
+        if (buf) result.push(buf);
+        return result;
       }
 
       function splitTextIntoParagraphs(text) {
         if (!text || !text.trim()) return [];
+        const target = Math.max(200, Math.min(1200, Number(state.chunkTarget) || 600));
         const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
         const sections = [];
         let currentSection = [];
 
         for (const line of lines) {
           if (isChapterBoundary(line)) {
-            if (currentSection.length) sections.push(currentSection.join('\n'));
+            if (currentSection.length) sections.push(currentSection);
             currentSection = /^[-=*─—~]{3,}$/.test(line) ? [] : [line];
           } else {
             currentSection.push(line);
           }
         }
-        if (currentSection.length) sections.push(currentSection.join('\n'));
+        if (currentSection.length) sections.push(currentSection);
 
         const result = [];
-        for (const sec of sections) {
-          if (sec.length <= MAX_CHUNK_CHARS) {
-            result.push(sec);
-          } else {
-            result.push(...splitLongText(sec));
-          }
+        for (const secLines of sections) {
+          result.push(...packLinesIntoChunks(secLines, target));
         }
         return result;
+      }
+
+      // 動態調整字數時重新分段，並盡量保留原本閱讀位置
+      function rechunkKeepingPosition() {
+        if (!state.rawText) return;
+        const prevAnchor = (state.paragraphs[state.currentIndex] || '').trim().slice(0, 24);
+        state.paragraphs = splitTextIntoParagraphs(state.rawText);
+        if (prevAnchor && state.paragraphs.length) {
+          const foundIdx = state.paragraphs.findIndex(p => p.includes(prevAnchor));
+          state.currentIndex = foundIdx >= 0 ? foundIdx : Math.min(state.currentIndex, state.paragraphs.length - 1);
+        } else {
+          state.currentIndex = 0;
+        }
+        clearAudioCache();
+        saveState();
+        renderParagraphs();
+        updateHighlightAndScroll(false);
       }
 
       function renderParagraphs() {
@@ -1127,6 +1221,7 @@
         geminiApiKeyInput.value = state.geminiApiKey;
         geminiModelSelect.value = state.geminiModel;
         geminiVoiceSelect.value = state.geminiVoice;
+        chunkSizeRange.value = String(state.chunkTarget);
         applySettingsUI();
         settingsOverlay.classList.add('open');
       }
@@ -1210,6 +1305,26 @@
       geminiApiKeyInput.addEventListener('change', commitApiKeyFromInput);
       geminiModelSelect.addEventListener('change', () => { state.geminiModel = geminiModelSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
       geminiVoiceSelect.addEventListener('change', () => { state.geminiVoice = geminiVoiceSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
+
+      // 滑動時即時更新數值，放開時重新分段
+      chunkSizeRange.addEventListener('input', () => {
+        const val = parseInt(chunkSizeRange.value, 10);
+        chunkSizeValue.textContent = t().chunkSizeFmt(val);
+      });
+      chunkSizeRange.addEventListener('change', () => {
+        const val = parseInt(chunkSizeRange.value, 10);
+        if (val !== state.chunkTarget) {
+          state.chunkTarget = val;
+          if (state.rawText) {
+            const wasPlaying = isPlaying;
+            if (wasPlaying) pauseReading();
+            rechunkKeepingPosition();
+            showToast(t().toastRechunked(val));
+          } else {
+            saveState();
+          }
+        }
+      });
 
       rateOptions.forEach(btn => btn.addEventListener('click', () => {
         state.rate = parseFloat(btn.dataset.rate); applySettingsUI(); saveState();
