@@ -800,68 +800,51 @@
         if (emptyEl) emptyEl.innerHTML = L.emptyHtml;
       }
 
-      // ===== 優化後的智慧分段邏輯 =====
+
       function isChapterBoundary(line) {
         const s = line.trim();
         if (!s) return false;
         if (/^[-=*─—~]{3,}$/.test(s)) return true;
-        if (/^(第[一二三四五六七八九十百千零〇\d]+[章回節卷部幕篇集]|chapter\s*\d+|part\s*\d+|prologue|epilogue|interlude|楔子|序章|尾聲|番外)\b/i.test(s)) {
+        if (
+          /^(第[一二三四五六七八九十百千零〇\d]+[章回節卷部幕篇集]|楔子|序章|尾聲|番外)(?:[\s　:：\-—－·、]|$)/.test(s) ||
+          /^(chapter|part|prologue|epilogue|interlude)\s*\d*(?:[\s:：\-—·]|$)/i.test(s)
+        ) {
           return true;
         }
         return false;
       }
 
-      // 依序以「完整句子(含句尾引號) → 次要標點(逗號/分號/破折號) → 硬切」拆解單一超長段落
-      function splitSingleLongLine(line, target, maxChars) {
-        const sentenceUnits = line.match(/[^。！？；!?;…]+(?:[。！？；!?;…]+[」』”’"')\]）]*|$)/g) || [line];
-        const pieces = [];
+      function splitTextIntoParagraphs(text) {
+        if (!text || !text.trim()) return [];
+        const target = Math.max(200, Math.min(1200, Number(state.chunkTarget) || 600));
+        const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
+        const result = [];
+        let currentSection = [];
 
-        for (const unit of sentenceUnits) {
-          const u = unit.trim();
-          if (!u) continue;
-          if (u.length <= maxChars) {
-            pieces.push(u);
-          } else {
-            // 單句本身超過上限，退而求其次依逗號、分號等次要標點切分
-            const clauses = u.match(/[^，、；,;—]+(?:[，、；,;—]+[」』”’"')\]）]*|$)/g) || [u];
-            let subBuf = '';
-            for (const c of clauses) {
-              if (!c) continue;
-              if (c.length > maxChars) {
-                if (subBuf) { pieces.push(subBuf); subBuf = ''; }
-                for (let i = 0; i < c.length; i += maxChars) {
-                  pieces.push(c.slice(i, i + maxChars).trim());
-                }
-              } else if ((subBuf + c).length <= maxChars) {
-                subBuf += c;
-                if (subBuf.length >= target) {
-                  pieces.push(subBuf.trim());
-                  subBuf = '';
-                }
-              } else {
-                if (subBuf) pieces.push(subBuf.trim());
-                subBuf = c;
-              }
+        const flushSection = () => {
+          if (!currentSection.length) return;
+          result.push(...packLinesIntoChunks(currentSection, target));
+          currentSection = [];
+        };
+
+        for (const line of lines) {
+          if (isChapterBoundary(line)) {
+            // 1. 先把上一章節累積的內容完整分段
+            flushSection();
+
+            // 2. 分隔線只當邊界，不輸出成段落；章節標題則強制獨立成一段
+            if (!/^[-=*─—~]{3,}$/.test(line)) {
+              result.push(line);
             }
-            if (subBuf.trim()) pieces.push(subBuf.trim());
+          } else {
+            currentSection.push(line);
           }
         }
 
-        const chunks = [];
-        let buf = '';
-        for (const p of pieces) {
-          if (!buf) {
-            buf = p;
-          } else if (buf.length + p.length <= maxChars) {
-            buf += p;
-          } else {
-            chunks.push(buf);
-            buf = p;
-          }
-        }
-        if (buf) chunks.push(buf);
-        return chunks;
+        flushSection();
+        return result;
       }
+
 
       // 保留自然段落換行，依 target 字數打包區塊
       function packLinesIntoChunks(lines, target) {
