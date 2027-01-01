@@ -1167,7 +1167,7 @@
               Object.entries(book.translations).forEach(([k, v]) => translationCache.set(k, v));
             }
             state.currentIndex = Number.isInteger(book.currentIndex) ? book.currentIndex : 0;
-            loadNovelFromString(book.rawText, false, book.title);
+            loadNovelFromString(book.rawText, false, book.title, (book.transCount || 0) > 0);
             $('shelf-overlay').classList.remove('open');
           });
           const btnGroup = document.createElement('div');
@@ -1250,6 +1250,7 @@
           title: currentBookTitle || inferBookTitle(state.rawText),
           exportedAt: new Date().toISOString(),
           currentIndex: state.currentIndex,
+          chunkTarget: state.chunkTarget,
           rawText: state.rawText,
           translations: translationsObj
         };
@@ -1985,7 +1986,7 @@
         syncKeyVisibility();
       }
 
-      function loadNovelFromString(text, resetIndex = true, titleOverride = '') {
+      function loadNovelFromString(text, resetIndex = true, titleOverride = '', skipAutoTranslate = false) {
         state.rawText = text;
         currentBookId = computeBookId(text);
         state.paragraphs = splitTextIntoParagraphs(text);
@@ -1996,7 +1997,9 @@
         renderParagraphs();
         showReader();
         updateHighlightAndScroll(false);
-        autoTranslateAllIfNeeded();
+        if (!skipAutoTranslate) {
+          autoTranslateAllIfNeeded();
+        }
       }
 
       // ===== 零依賴 .docx (ZIP deflate-raw) 純文字擷取 =====
@@ -2106,10 +2109,17 @@
                   restoredCount += 1;
                 });
               }
+              if (typeof parsed.chunkTarget === 'number' && parsed.chunkTarget >= 200 && parsed.chunkTarget <= 1200) {
+                state.chunkTarget = parsed.chunkTarget;
+                chunkSizeRange.value = String(state.chunkTarget);
+                chunkSizeValue.textContent = L.chunkSizeFmt(state.chunkTarget);
+              }
               state.currentIndex = Number.isInteger(parsed.currentIndex) ? parsed.currentIndex : 0;
               novelInput.value = parsed.rawText;
               currentBookTitle = parsed.title || inferBookTitle(parsed.rawText, file.name);
-              loadNovelFromString(parsed.rawText, false, currentBookTitle);
+              // 只要 JSON 已經帶有譯文，就跳過自動翻譯避免重複請求 API 或覆寫顯示
+              const hasTranslations = restoredCount > 0;
+              loadNovelFromString(parsed.rawText, false, currentBookTitle, hasTranslations);
               showToast(L.toastJsonLoaded(restoredCount));
               return;
             }
