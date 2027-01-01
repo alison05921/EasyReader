@@ -734,6 +734,7 @@
           labelChunkSize: 'Target Chunk Length',
           chunkSizeFmt: (n) => `${n} chars`,
           hintChunkSize: 'Splits cleanly at paragraph or sentence endings around this length.',
+          hintChunkLocked: 'Locked to preserve translation alignment for imported JSON.',
           labelRate: 'Playback Speed',
           rateFmt: (r) => `${r.toFixed(2)}x`,
           hintRate: '0.2x – 2.5x. Some browser voices clamp values outside 0.5x–2.0x.',
@@ -794,6 +795,7 @@
           labelChunkSize: '每段目標字數',
           chunkSizeFmt: (n) => `${n} 字`,
           hintChunkSize: '優先在段落或完整句尾分段，不會從句子中間硬切。',
+          hintChunkLocked: '已載入翻譯檔案，為避免譯文與段落錯位，已鎖定每段字數（無法調整）。',
           labelRate: '朗讀語速',
           rateFmt: (r) => `${r.toFixed(2)}x`,
           hintRate: '0.2x – 2.5x（部分瀏覽器語音會自動限制在 0.5x–2.0x）。',
@@ -827,6 +829,7 @@
         engine: 'browser', geminiApiKey: '', quotaExhausted: false,
         geminiModel: 'gemini-3.8-flash-lite-tts', geminiVoice: 'Neno',
         chunkTarget: 600,
+        chunkLocked: false,
         rate: 1.0, voiceURI: '', fontSize: '19px',
         bgColor: 'dark', bgImageDataUrl: '', bgOpacity: 0.22
       };
@@ -1272,7 +1275,7 @@
           translationMode: state.translationMode,
           engine: state.engine, geminiApiKey: state.geminiApiKey, quotaExhausted: state.quotaExhausted,
           geminiModel: state.geminiModel, geminiVoice: state.geminiVoice,
-          chunkTarget: state.chunkTarget, rate: state.rate,
+          chunkTarget: state.chunkTarget, chunkLocked: Boolean(state.chunkLocked), rate: state.rate,
           voiceURI: state.voiceURI, fontSize: state.fontSize,
           bgColor: state.bgColor, bgImageDataUrl: state.bgImageDataUrl, bgOpacity: state.bgOpacity
         };
@@ -1308,6 +1311,7 @@
             state.quotaExhausted = Boolean(p.quotaExhausted);
             state.geminiModel = p.geminiModel || 'gemini-3.8-flash-lite-tts';
             state.geminiVoice = p.geminiVoice || 'Neno';
+            state.chunkLocked = Boolean(p.chunkLocked);
             state.chunkTarget = (typeof p.chunkTarget === 'number' && p.chunkTarget >= 200 && p.chunkTarget <= 1200)
               ? p.chunkTarget : 600;
             state.rate = clampRate(p.rate ?? 1.0);
@@ -1391,8 +1395,11 @@
         if ($('opt-default-voice')) $('opt-default-voice').textContent = L.optDefaultVoice;
         $('label-chunk-size').textContent = L.labelChunkSize;
         chunkSizeRange.value = String(state.chunkTarget);
+        chunkSizeRange.disabled = Boolean(state.chunkLocked);
+        chunkSizeRange.style.opacity = state.chunkLocked ? '0.45' : '1';
+        chunkSizeRange.style.cursor = state.chunkLocked ? 'not-allowed' : 'pointer';
         chunkSizeValue.textContent = L.chunkSizeFmt(state.chunkTarget);
-        $('hint-chunk-size').textContent = L.hintChunkSize;
+        $('hint-chunk-size').textContent = state.chunkLocked ? L.hintChunkLocked : L.hintChunkSize;
         $('label-rate').textContent = L.labelRate;
         rateRange.value = String(state.rate);
         rateValue.textContent = L.rateFmt(state.rate);
@@ -1988,6 +1995,7 @@
 
       function loadNovelFromString(text, resetIndex = true, titleOverride = '', skipAutoTranslate = false) {
         state.rawText = text;
+        state.chunkLocked = Boolean(skipAutoTranslate);
         currentBookId = computeBookId(text);
         state.paragraphs = splitTextIntoParagraphs(text);
         clearAudioCache();
@@ -2205,10 +2213,18 @@
       geminiVoiceSelect.addEventListener('change', () => { state.geminiVoice = geminiVoiceSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
 
       chunkSizeRange.addEventListener('input', () => {
+        if (state.chunkLocked) {
+          chunkSizeRange.value = String(state.chunkTarget);
+          return;
+        }
         const val = parseInt(chunkSizeRange.value, 10);
         chunkSizeValue.textContent = t().chunkSizeFmt(val);
       });
       chunkSizeRange.addEventListener('change', () => {
+        if (state.chunkLocked) {
+          chunkSizeRange.value = String(state.chunkTarget);
+          return;
+        }
         const val = parseInt(chunkSizeRange.value, 10);
         if (val !== state.chunkTarget) {
           state.chunkTarget = val;
@@ -2283,5 +2299,4 @@
     })();
   </script>
 </body>
-
 </html>
