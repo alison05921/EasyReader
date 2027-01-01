@@ -217,7 +217,7 @@
       line-height: 1.6;
     }
 
-    #settings-overlay, #chapters-overlay, #shelf-overlay {
+    #settings-overlay {
       display: none;
       position: fixed;
       inset: 0;
@@ -227,9 +227,19 @@
       justify-content: center;
     }
 
+    #chapters-overlay, #shelf-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background-color: rgba(0, 0, 0, 0.55);
+      z-index: 200;
+      align-items: stretch;
+      justify-content: flex-start;
+    }
+
     #settings-overlay.open, #chapters-overlay.open, #shelf-overlay.open { display: flex; }
 
-    #settings-panel, #chapters-panel, #shelf-panel {
+    #settings-panel {
       width: 100%;
       max-width: 720px;
       background-color: var(--surface-color);
@@ -241,6 +251,21 @@
       gap: 14px;
       max-height: 84vh;
       overflow-y: auto;
+    }
+
+    #chapters-panel, #shelf-panel {
+      width: min(86vw, 380px);
+      height: 100%;
+      background-color: var(--surface-color);
+      border-right: 1px solid var(--border-color);
+      border-top-right-radius: 16px;
+      border-bottom-right-radius: 16px;
+      padding: calc(18px + var(--safe-top)) 16px calc(24px + var(--safe-bottom)) 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      box-shadow: 4px 0 24px rgba(0, 0, 0, 0.45);
     }
 
     .drawer-header {
@@ -454,10 +479,12 @@
   <div id="bg-image-layer"></div>
 
   <header>
-    <div class="header-title" id="header-title">📖 Novel Voice Reader</div>
     <div class="header-actions">
       <button class="btn-small" id="btn-open-shelf">Bookshelf</button>
       <button class="btn-small" id="btn-open-chapters">Chapters</button>
+    </div>
+    <div class="header-title" id="header-title" style="flex:1; text-align:center;">📖 Novel Voice Reader</div>
+    <div class="header-actions">
       <button class="btn-small" id="btn-toggle-edit">Edit / Paste</button>
       <button class="btn-small" id="btn-open-settings">Settings</button>
     </div>
@@ -678,7 +705,7 @@
           shelfBtn: 'Shelf', shelfTitle: 'Bookshelf', shelfHint: 'All loaded books and their translations are auto-saved locally (IndexedDB).',
           shelfEmpty: 'No saved books yet. Load text or import a file to add it to your bookshelf.',
           shelfExportCur: 'Export Current (.json)', shelfClearAll: 'Clear All',
-          shelfDelete: 'Delete', shelfCurrentBadge: 'Reading',
+          shelfRename: 'Rename', shelfRenamePrompt: 'Enter new book title:', shelfRenamed: 'Book title updated', shelfDelete: 'Delete', shelfCurrentBadge: 'Reading',
           exportJsonBtn: 'Export JSON', toastExported: 'Exported JSON backup',
           toastJsonLoaded: (n) => `Restored ${n} translations (no re-translate needed)`,
           chaptersBtn: 'Chapters', chaptersTitle: 'Chapters', closeBtn: 'Close',
@@ -738,7 +765,7 @@
           shelfBtn: '書櫃', shelfTitle: '我的書櫃', shelfHint: '所有讀過的小說、翻譯與進度都會自動保存在本機 (IndexedDB)。',
           shelfEmpty: '書櫃目前是空的，載入文字或匯入檔案後會自動加入書櫃。',
           shelfExportCur: '匯出目前書籍 (.json)', shelfClearAll: '清空書櫃',
-          shelfDelete: '刪除', shelfCurrentBadge: '閱讀中',
+          shelfRename: '改名', shelfRenamePrompt: '請輸入新的書名：', shelfRenamed: '已更新書名', shelfDelete: '刪除', shelfCurrentBadge: '閱讀中',
           exportJsonBtn: '匯出 JSON', toastExported: '已匯出 JSON 雙語備份檔',
           toastJsonLoaded: (n) => `已還原 ${n} 段譯文（不會重複翻譯）`,
           chaptersBtn: '目錄', chaptersTitle: '章節目錄', closeBtn: '關閉',
@@ -1058,6 +1085,32 @@
         }
       }
 
+      async function renameShelfBook(id, newTitle) {
+        const cleanTitle = (newTitle || '').trim();
+        if (!cleanTitle) return false;
+        try {
+          const db = await openShelfDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            const store = tx.objectStore(DB_STORE);
+            const getReq = store.get(id);
+            getReq.onsuccess = () => {
+              const rec = getReq.result;
+              if (rec) {
+                rec.title = cleanTitle;
+                rec.updatedAt = Date.now();
+                store.put(rec);
+              }
+            };
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
       async function deleteShelfBook(id) {
         try {
           const db = await openShelfDB();
@@ -1116,6 +1169,26 @@
             loadNovelFromString(book.rawText, false, book.title);
             $('shelf-overlay').classList.remove('open');
           });
+          const btnGroup = document.createElement('div');
+          btnGroup.style.display = 'flex';
+          btnGroup.style.gap = '6px';
+          btnGroup.style.flexShrink = '0';
+
+          const renameBtn = document.createElement('button');
+          renameBtn.className = 'btn-small';
+          renameBtn.textContent = L.shelfRename;
+          renameBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const nextTitle = window.prompt(L.shelfRenamePrompt, book.title || '');
+            if (nextTitle !== null && nextTitle.trim()) {
+              const ok = await renameShelfBook(book.id, nextTitle.trim());
+              if (ok) {
+                showToast(L.shelfRenamed);
+                renderShelfDrawer();
+              }
+            }
+          });
+
           const delBtn = document.createElement('button');
           delBtn.className = 'btn-small';
           delBtn.textContent = L.shelfDelete;
@@ -1124,8 +1197,11 @@
             await deleteShelfBook(book.id);
             renderShelfDrawer();
           });
+
+          btnGroup.appendChild(renameBtn);
+          btnGroup.appendChild(delBtn);
           row.appendChild(info);
-          row.appendChild(delBtn);
+          row.appendChild(btnGroup);
           shelfList.appendChild(row);
         });
       }
