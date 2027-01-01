@@ -501,6 +501,7 @@
         </label>
       </div>
       <div class="editor-btn-row">
+        <button class="btn-primary" style="flex:1;" id="btn-load-text">Load Text</button>
         <button class="btn-secondary" style="flex:1;" id="btn-export-json">Export JSON</button>
         <button class="btn-secondary" style="flex:1;" id="btn-clear-text">Clear</button>
         <button class="btn-secondary" style="flex:1;" id="btn-cancel-edit">Back to Reader</button>
@@ -775,7 +776,7 @@
           toggleEdit: '編輯／貼上', openSettings: '設定',
           inputPlaceholder: '請在這裡貼上小說內文…\n系統會智慧分段、避免切斷句子並保留原本換行，遇章節自動分段。',
           pasteLoad: '📋 一鍵貼上並載入', importFile: '📁 匯入 .txt / .md / .docx / .json',
-          loadText: '僅載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
+          loadText: '載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
           noNovel: '尚未載入小說',
           emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或從「檔案」／Google Drive 匯入 .txt、.md、.docx 檔。',
           prev: '⏮ 上一段', next: '下一段 ⏭', play: '▶ 播放', pause: '⏸ 暫停',
@@ -1374,6 +1375,7 @@
         novelInput.placeholder = L.inputPlaceholder;
         $('btn-paste-load').textContent = L.pasteLoad;
         $('btn-import-file').childNodes[0].nodeValue = L.importFile + ' ';
+        $('btn-load-text').textContent = L.loadText;
         $('btn-clear-text').textContent = L.clearText;
         $('btn-cancel-edit').textContent = L.cancelEdit;
         $('btn-prev').textContent = L.prev;
@@ -2167,6 +2169,12 @@
         } catch (e) {}
         if (novelInput.value.trim()) { loadNovelFromString(novelInput.value, true); showToast(L.toastLoadedInput); }
         else showToast(L.toastManualPaste);
+      });
+      $('btn-load-text').addEventListener('click', () => {
+        const L = t();
+        if (!novelInput.value.trim()) return showToast(L.toastEnterText);
+        loadNovelFromString(novelInput.value, true);
+        showToast(L.toastLoaded);
       });
       $('btn-clear-text').addEventListener('click', () => { novelInput.value = ''; novelInput.focus(); });
 
