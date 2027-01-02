@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Novel Reader" />
-  <title>Novel Voice Reader</title>
+  <title>Voice Reader</title>
   <style>
     :root {
       --bg-color: #121212;
@@ -110,7 +110,7 @@
 
     textarea#novel-input {
       width: 100%;
-      height: 50vh;
+      height: 62vh;
       background-color: var(--surface-color);
       color: var(--text-color);
       border: 1px solid var(--border-color);
@@ -366,6 +366,30 @@
       box-shadow: 0 0 0 2px var(--accent-color);
     }
 
+    input[type="color"].color-picker-swatch {
+      width: 44px;
+      height: 36px;
+      padding: 2px;
+      border-radius: 10px;
+      border: 2px solid var(--border-color);
+      background-color: var(--surface-elevated);
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+
+    input[type="color"].color-picker-swatch.selected {
+      border-color: var(--accent-color);
+      box-shadow: 0 0 0 2px var(--accent-color);
+    }
+
+    body.is-editing #player-bar {
+      display: none;
+    }
+
+    body.is-editing main {
+      padding-bottom: calc(36px + var(--safe-bottom));
+    }
+
     select, input[type="password"], input[type="range"] {
       width: 100%;
       padding: 11px;
@@ -483,7 +507,7 @@
       <button class="btn-small" id="btn-open-shelf">Bookshelf</button>
       <button class="btn-small" id="btn-open-chapters">Chapters</button>
     </div>
-    <div class="header-title" id="header-title" style="flex:1; text-align:center;">📖 Novel Voice Reader</div>
+    <div class="header-title" id="header-title" style="flex:1; text-align:center;">📖 Voice Reader</div>
     <div class="header-actions">
       <button class="btn-small" id="btn-toggle-edit">Edit / Paste</button>
       <button class="btn-small" id="btn-open-settings">Settings</button>
@@ -539,7 +563,11 @@
       </div>
       <div class="settings-hint" id="shelf-hint">All loaded books and their translations are auto-saved locally.</div>
       <div class="option-row">
-        <button class="btn-small" style="flex:1;" id="btn-shelf-export-cur">Export Current (.json)</button>
+        <button class="btn-small" style="flex:1; background-color:var(--accent-color); color:var(--accent-text); border-color:var(--accent-color);" id="btn-shelf-add">+ Add</button>
+        <button class="btn-small" style="flex:1;" id="btn-shelf-export-all">Export Shelf</button>
+      </div>
+      <div class="option-row">
+        <button class="btn-small" style="flex:1;" id="btn-shelf-export-cur">Export Current</button>
         <button class="btn-small" id="btn-shelf-clear-all">Clear All</button>
       </div>
       <div class="chapter-list" id="shelf-list"></div>
@@ -648,7 +676,7 @@
       <button class="btn-secondary" style="padding:11px;" id="btn-toggle-advanced">▾ Advanced (Model &amp; Background Image)</button>
 
       <div class="advanced-box" id="advanced-box">
-        <div class="settings-group">
+        <div class="settings-group" id="gemini-model-group">
           <div class="settings-label" id="label-gemini-model">Gemini TTS Model</div>
           <select id="gemini-model-select">
             <option value="gemini-3.8-flash-lite-tts" id="opt-model-lite">gemini-3.8-flash-lite-tts (Default)</option>
@@ -663,6 +691,7 @@
             <button class="swatch-btn" data-bg="midnight" style="background:#101926;" title="Midnight"></button>
             <button class="swatch-btn" data-bg="warm" style="background:#231f1b;" title="Warm Dark"></button>
             <button class="swatch-btn" data-bg="paper" style="background:#f7f5f0;" title="Paper"></button>
+            <input type="color" class="color-picker-swatch" id="custom-bg-color" value="#1e2430" title="Custom Color" />
           </div>
         </div>
 
@@ -680,7 +709,6 @@
         </div>
       </div>
 
-      <button class="btn-primary" id="btn-close-settings">Done</button>
     </div>
   </div>
 
@@ -701,10 +729,14 @@
 
       const I18N = {
         en: {
-          docTitle: 'Novel Voice Reader', headerTitle: '📖 Novel Voice Reader',
-          shelfBtn: 'Shelf', shelfTitle: 'Bookshelf', shelfHint: 'All loaded books and their translations are auto-saved locally (IndexedDB).',
-          shelfEmpty: 'No saved books yet. Load text or import a file to add it to your bookshelf.',
-          shelfExportCur: 'Export Current (.json)', shelfClearAll: 'Clear All',
+          docTitle: 'Voice Reader', headerTitle: '📖 Voice Reader',
+          shelfBtn: 'Shelf', shelfTitle: 'Bookshelf', shelfHint: 'Saved locally (IndexedDB).',
+          shelfEmpty: 'No saved books yet.',
+          shelfAdd: '+ Add', shelfExportAll: 'Export Shelf',
+          shelfExportCur: 'Export Current', shelfClearAll: 'Clear All',
+          shelfClearConfirm: 'Clear all books from bookshelf? This cannot be undone.',
+          shelfExportedAll: (n) => `Exported ${n} books`,
+          shelfImportedMerge: (added, updated) => `Bookshelf merged: ${added} added, ${updated} updated`,
           shelfRename: 'Rename', shelfRenamePrompt: 'Enter new book title:', shelfRenamed: 'Book title updated', shelfDelete: 'Delete', shelfCurrentBadge: 'Reading',
           exportJsonBtn: 'Export JSON', toastExported: 'Exported JSON backup',
           toastJsonLoaded: (n) => `Restored ${n} translations (no re-translate needed)`,
@@ -712,19 +744,19 @@
           chapterSearchPlaceholder: 'Search chapter...',
           noChapters: 'No chapter headings detected in this text.',
           chapterSecFmt: (n) => `Sec ${n}`,
-          toggleEdit: 'Edit / Paste', openSettings: 'Settings',
+          toggleEdit: 'Edit', toggleBack: 'Back', openSettings: 'Settings',
           inputPlaceholder: 'Paste novel text here...\nSmart chunking keeps sentences intact, preserves line breaks, and splits on chapters.',
-          pasteLoad: '📋 Paste & Load', importFile: '📁 Import .txt / .md / .docx / .json',
-          loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back to Reader',
+          pasteLoad: '📋 Paste & Load', importFile: '📁 Import File',
+          loadText: 'Load Text', clearText: 'Clear', cancelEdit: 'Back',
           noNovel: 'No novel loaded',
           emptyHtml: 'Tap <strong>Edit / Paste</strong> in the top right to enter novel text,<br>or import a .txt / .md / .docx file from Files or Google Drive.',
           prev: '⏮ Prev', next: 'Next ⏭', play: '▶ Play', pause: '⏸ Pause',
           labelUiLang: 'Interface Language',
           labelTransMode: 'Foreign Text Display Mode',
-          optTransBilingual: 'Original + Translation (Bilingual)',
+          optTransBilingual: 'Foreign - Chinese (Bilingual)',
           optTransTranslated: 'Translation Only (Traditional Chinese)',
           optTransOriginal: 'Original Foreign Text Only',
-          hintTransMode: 'When interface is Traditional Chinese and a foreign text is loaded, it auto-translates all paragraphs using free Google Translate (MyMemory fallback). Voice reads whatever is displayed.',
+          hintTransMode: 'Auto-translates foreign text in Traditional Chinese UI; voice follows display mode.',
           labelEngine: 'Voice Engine',
           optEngineBrowser: 'Browser Built-in Voice (No Key)', optEngineGemini: 'Google AI Studio Voice (API Key)',
           labelApiKey: 'Google AI Studio API Key (One-time)', apiKeyPlaceholder: 'Paste AIza... key',
@@ -734,7 +766,7 @@
           labelBrowserVoice: 'Browser Voice (Prefer zh-TW)', optDefaultVoice: 'System Default Voice',
           labelChunkSize: 'Target Chunk Length',
           chunkSizeFmt: (n) => `${n} chars`,
-          hintChunkSize: 'Splits cleanly at paragraph or sentence endings around this length.',
+          hintChunkSize: 'Splits at sentence endings.',
           hintChunkLocked: 'Locked to preserve translation alignment for imported JSON.',
           labelRate: 'Playback Speed',
           rateFmt: (r) => `${r.toFixed(2)}x`,
@@ -743,7 +775,7 @@
           fontSm: 'S', fontMd: 'M', fontLg: 'L', fontXl: 'XL',
           advancedToggle: (open) => `${open ? '▴' : '▾'} Advanced (Model & Background Image)`,
           labelGeminiModel: 'Gemini TTS Model',
-          optModelLite: 'gemini-3.8-flash-lite-tts (Default)', optModelFlash: 'gemini-3.8-flash-tts (Expressive)',
+          optModelLite: 'Lite (Default)', optModelFlash: 'Flash (Expressive)',
           labelBgColor: 'Background Color', labelBgImage: 'Custom Background Image',
           importBg: 'Import Image', removeBg: 'Remove', labelBgOpacity: 'Image Opacity',
           done: 'Done', engineBrowserShort: 'Browser', engineGeminiShort: 'Gemini',
@@ -762,10 +794,14 @@
           errApiStatus: (status, msg) => `API Error (${status}): ${msg}`, errNoAudio: 'No audio data returned'
         },
         'zh-TW': {
-          docTitle: '長文小說語音朗讀器', headerTitle: '📖 小說語音朗讀器',
-          shelfBtn: '書櫃', shelfTitle: '我的書櫃', shelfHint: '所有讀過的小說、翻譯與進度都會自動保存在本機 (IndexedDB)。',
-          shelfEmpty: '書櫃目前是空的，載入文字或匯入檔案後會自動加入書櫃。',
-          shelfExportCur: '匯出目前書籍 (.json)', shelfClearAll: '清空書櫃',
+          docTitle: '朗讀器', headerTitle: '📖 朗讀器',
+          shelfBtn: '書櫃', shelfTitle: '我的書櫃', shelfHint: '自動保存於本機 (IndexedDB)。',
+          shelfEmpty: '書櫃目前是空的。',
+          shelfAdd: '＋ 新增', shelfExportAll: '匯出書櫃',
+          shelfExportCur: '匯出目前書籍', shelfClearAll: '清空書櫃',
+          shelfClearConfirm: '確定要清空書櫃中的所有書籍嗎？此操作無法復原。',
+          shelfExportedAll: (n) => `已匯出書櫃（共 ${n} 本）`,
+          shelfImportedMerge: (added, updated) => `書櫃合併完成：新增 ${added} 本、更新 ${updated} 本`,
           shelfRename: '改名', shelfRenamePrompt: '請輸入新的書名：', shelfRenamed: '已更新書名', shelfDelete: '刪除', shelfCurrentBadge: '閱讀中',
           exportJsonBtn: '匯出 JSON', toastExported: '已匯出 JSON 雙語備份檔',
           toastJsonLoaded: (n) => `已還原 ${n} 段譯文（不會重複翻譯）`,
@@ -773,19 +809,19 @@
           chapterSearchPlaceholder: '搜尋章節關鍵字…',
           noChapters: '這份內容沒有偵測到章節標題。',
           chapterSecFmt: (n) => `第 ${n} 段`,
-          toggleEdit: '編輯／貼上', openSettings: '設定',
-          inputPlaceholder: '請在這裡貼上小說內文…\n系統會智慧分段、避免切斷句子並保留原本換行，遇章節自動分段。',
-          pasteLoad: '📋 一鍵貼上並載入', importFile: '📁 匯入 .txt / .md / .docx / .json',
-          loadText: '載入文字', clearText: '清空內容', cancelEdit: '返回閱讀',
+          toggleEdit: '編輯', toggleBack: '返回', openSettings: '設定',
+          inputPlaceholder: '請在此貼上內文…\n支援匯入：.txt / .md / .docx / .json（單本或書櫃備份）',
+          pasteLoad: '📋 貼上並載入', importFile: '📁 匯入檔案',
+          loadText: '載入文字', clearText: '清空', cancelEdit: '返回',
           noNovel: '尚未載入小說',
           emptyHtml: '請點擊右上角「<strong>編輯／貼上</strong>」輸入小說內文，<br>或從「檔案」／Google Drive 匯入 .txt、.md、.docx 檔。',
           prev: '⏮ 上一段', next: '下一段 ⏭', play: '▶ 播放', pause: '⏸ 暫停',
           labelUiLang: '介面語言',
           labelTransMode: '外文翻譯顯示模式',
-          optTransBilingual: '先顯示外文，再顯示翻譯中文（雙語對照）',
-          optTransTranslated: '只顯示翻譯中文',
+          optTransBilingual: '外文-中文（雙語）',
+          optTransTranslated: '只顯示中文',
           optTransOriginal: '只顯示外文',
-          hintTransMode: '當介面為「繁體中文」且匯入外文文檔時，會自動使用免費 Google 翻譯預先翻譯全文（失敗改用 MyMemory）。朗讀內容會跟著畫面顯示模式切換。',
+          hintTransMode: '介面為繁中時會自動翻譯外文；朗讀內容跟隨顯示模式。',
           labelEngine: '語音來源（引擎）',
           optEngineBrowser: '瀏覽器內建語音（免 Key）', optEngineGemini: 'Google AI Studio 語音（需自備 API Key）',
           labelApiKey: 'Google AI Studio API Key（僅需輸入一次）', apiKeyPlaceholder: '貼上 AIza... 金鑰',
@@ -795,8 +831,8 @@
           labelBrowserVoice: '瀏覽器語音選擇（優先繁體中文 zh-TW）', optDefaultVoice: '系統預設語音',
           labelChunkSize: '每段目標字數',
           chunkSizeFmt: (n) => `${n} 字`,
-          hintChunkSize: '優先在段落或完整句尾分段，不會從句子中間硬切。',
-          hintChunkLocked: '已載入翻譯檔案，為避免譯文與段落錯位，已鎖定每段字數（無法調整）。',
+          hintChunkSize: '優先於句尾分段。',
+          hintChunkLocked: '已載入譯文，鎖定字數避免錯位。',
           labelRate: '朗讀語速',
           rateFmt: (r) => `${r.toFixed(2)}x`,
           hintRate: '0.2x – 2.5x（部分瀏覽器語音會自動限制在 0.5x–2.0x）。',
@@ -804,7 +840,7 @@
           fontSm: '小', fontMd: '中', fontLg: '大', fontXl: '特大',
           advancedToggle: (open) => `${open ? '▴' : '▾'} 進階選項（模型與背景圖片）`,
           labelGeminiModel: 'Gemini 語音模型',
-          optModelLite: 'gemini-3.8-flash-lite-tts（預設・省額度）', optModelFlash: 'gemini-3.8-flash-tts（高表現力）',
+          optModelLite: 'Lite（預設・省額度）', optModelFlash: 'Flash（高表現力）',
           labelBgColor: '背景顏色', labelBgImage: '自訂背景圖片',
           importBg: '匯入圖片', removeBg: '移除', labelBgOpacity: '圖片透明度',
           done: '完成設定', engineBrowserShort: '瀏覽器語音', engineGeminiShort: 'Gemini',
@@ -832,7 +868,7 @@
         chunkTarget: 600,
         chunkLocked: false,
         rate: 1.0, voiceURI: '', fontSize: '19px',
-        bgColor: 'dark', bgImageDataUrl: '', bgOpacity: 0.22
+        bgColor: 'dark', customBgHex: '#1e2430', bgImageDataUrl: '', bgOpacity: 0.22
       };
 
       let forceShowKeyInput = false;
@@ -882,6 +918,7 @@
       const bgOpacityRange = $('bg-opacity-range');
       const fontOptions = document.querySelectorAll('#font-options .option-btn');
       const bgColorSwatches = document.querySelectorAll('#bg-color-options .swatch-btn');
+      const customBgColorInput = $('custom-bg-color');
       const btnPlayPause = $('btn-play-pause');
       const toastEl = $('toast');
 
@@ -994,7 +1031,8 @@
             saveCurrentBookToShelf();
           } catch (_) {
             if (currentRunId !== translateRunId) return;
-            transEl.textContent = '（此段翻譯暫時失敗）';
+            transEl.textContent = '（翻譯失敗，點此重試）';
+            transEl.dataset.failed = '1';
           }
 
           // 若命中快取就不延遲；否則延遲 200ms 避免觸發限速
@@ -1243,7 +1281,73 @@
         });
       }
 
-      function exportCurrentBookAsJson() {
+      async function exportBookshelfAsJson() {
+        const L = t();
+        const books = await listShelfBooks();
+        if (!books.length) return showToast(L.shelfEmpty);
+        const payload = {
+          type: 'easyreader_bookshelf',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          books
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `easyreader_bookshelf_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(L.shelfExportedAll(books.length));
+      }
+
+      async function importBookshelfMerge(books) {
+        const L = t();
+        if (!Array.isArray(books) || !books.length) return showToast(L.toastFileEmpty);
+        const existingList = await listShelfBooks();
+        const existingMap = new Map(existingList.map(b => [b.id, b]));
+        let added = 0;
+        let updated = 0;
+        try {
+          const db = await openShelfDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            const store = tx.objectStore(DB_STORE);
+            books.forEach(raw => {
+              if (!raw || !raw.rawText) return;
+              const id = raw.id || computeBookId(raw.rawText);
+              const incoming = {
+                id,
+                title: raw.title || inferBookTitle(raw.rawText),
+                rawText: raw.rawText,
+                currentIndex: Number.isInteger(raw.currentIndex) ? raw.currentIndex : 0,
+                translations: (raw.translations && typeof raw.translations === 'object') ? raw.translations : {},
+                transCount: (raw.translations && typeof raw.translations === 'object') ? Object.keys(raw.translations).length : 0,
+                updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now()
+              };
+              const cur = existingMap.get(id);
+              if (!cur) {
+                store.put(incoming);
+                added += 1;
+              } else if ((incoming.updatedAt || 0) >= (cur.updatedAt || 0)) {
+                store.put(incoming);
+                updated += 1;
+              }
+            });
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+          showToast(L.shelfImportedMerge(added, updated));
+          renderShelfDrawer();
+          $('shelf-overlay').classList.add('open');
+        } catch (_) {
+          showToast(L.toastFileFail);
+        }
+      }
+
+            function exportCurrentBookAsJson() {
         const L = t();
         if (!state.rawText || !state.rawText.trim()) return showToast(L.toastNoNovel);
         const translationsObj = {};
@@ -1278,7 +1382,7 @@
           geminiModel: state.geminiModel, geminiVoice: state.geminiVoice,
           chunkTarget: state.chunkTarget, chunkLocked: Boolean(state.chunkLocked), rate: state.rate,
           voiceURI: state.voiceURI, fontSize: state.fontSize,
-          bgColor: state.bgColor, bgImageDataUrl: state.bgImageDataUrl, bgOpacity: state.bgOpacity
+          bgColor: state.bgColor, customBgHex: state.customBgHex, bgImageDataUrl: state.bgImageDataUrl, bgOpacity: state.bgOpacity
         };
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(base));
@@ -1318,15 +1422,42 @@
             state.rate = clampRate(p.rate ?? 1.0);
             state.voiceURI = p.voiceURI || '';
             state.fontSize = p.fontSize || '19px';
-            state.bgColor = BG_THEMES[p.bgColor] ? p.bgColor : 'dark';
+            state.customBgHex = /^#[0-9a-fA-F]{6}$/.test(p.customBgHex || '') ? p.customBgHex : '#1e2430';
+            state.bgColor = (p.bgColor === 'custom' || BG_THEMES[p.bgColor]) ? p.bgColor : 'dark';
             state.bgImageDataUrl = p.bgImageDataUrl || '';
             state.bgOpacity = typeof p.bgOpacity === 'number' ? p.bgOpacity : 0.22;
           }
         } catch (e) {}
       }
 
+      function buildCustomTheme(hex) {
+        const h = /^#[0-9a-fA-F]{6}$/.test(hex || '') ? hex : '#1e2430';
+        const r = parseInt(h.slice(1, 3), 16);
+        const g = parseInt(h.slice(3, 5), 16);
+        const b = parseInt(h.slice(5, 7), 16);
+        const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+        const isLight = yiq >= 145;
+        const shift = (v, d) => Math.max(0, Math.min(255, v + d));
+        const toHex = (rr, gg, bb) => '#' + [rr, gg, bb].map(x => x.toString(16).padStart(2, '0')).join('');
+        const surface = isLight ? toHex(shift(r, -12), shift(g, -12), shift(b, -12)) : toHex(shift(r, 14), shift(g, 14), shift(b, 14));
+        const elevated = isLight ? toHex(shift(r, -24), shift(g, -24), shift(b, -24)) : toHex(shift(r, 28), shift(g, 28), shift(b, 28));
+        const border = isLight ? toHex(shift(r, -40), shift(g, -40), shift(b, -40)) : toHex(shift(r, 45), shift(g, 45), shift(b, 45));
+        return {
+          bg: h,
+          surface,
+          elevated,
+          text: isLight ? '#1f1f1f' : '#ececec',
+          muted: isLight ? '#5a5a5a' : '#a8a8a8',
+          border,
+          accent: isLight ? '#0066cc' : '#5aa2ff',
+          highlightBg: isLight ? 'rgba(0, 102, 204, 0.14)' : 'rgba(90, 162, 255, 0.24)'
+        };
+      }
+
       function applyThemeAndBackground() {
-        const theme = BG_THEMES[state.bgColor] || BG_THEMES.dark;
+        const theme = state.bgColor === 'custom'
+          ? buildCustomTheme(state.customBgHex)
+          : (BG_THEMES[state.bgColor] || BG_THEMES.dark);
         const root = document.documentElement.style;
         root.setProperty('--bg-color', theme.bg);
         root.setProperty('--surface-color', theme.surface);
@@ -1363,6 +1494,8 @@
         $('shelf-title').textContent = L.shelfTitle;
         $('btn-close-shelf').textContent = L.closeBtn;
         $('shelf-hint').textContent = L.shelfHint;
+        $('btn-shelf-add').textContent = L.shelfAdd;
+        $('btn-shelf-export-all').textContent = L.shelfExportAll;
         $('btn-shelf-export-cur').textContent = L.shelfExportCur;
         $('btn-shelf-clear-all').textContent = L.shelfClearAll;
         $('btn-export-json').textContent = L.exportJsonBtn;
@@ -1370,7 +1503,7 @@
         $('chapters-title').textContent = L.chaptersTitle;
         $('btn-close-chapters').textContent = L.closeBtn;
         chapterSearch.placeholder = L.chapterSearchPlaceholder;
-        $('btn-toggle-edit').textContent = L.toggleEdit;
+        $('btn-toggle-edit').textContent = editorView.classList.contains('active') ? L.toggleBack : L.toggleEdit;
         $('btn-open-settings').textContent = L.openSettings;
         novelInput.placeholder = L.inputPlaceholder;
         $('btn-paste-load').textContent = L.pasteLoad;
@@ -1418,7 +1551,6 @@
         $('btn-import-bg').childNodes[0].nodeValue = L.importBg + ' ';
         $('btn-clear-bg').textContent = L.removeBg;
         $('label-bg-opacity').textContent = L.labelBgOpacity;
-        $('btn-close-settings').textContent = L.done;
         uiLangSelect.value = state.uiLang;
         translationModeSelect.value = state.translationMode;
         applyTranslationDisplayMode(state.translationMode);
@@ -1430,17 +1562,43 @@
       }
 
       // ===== 智慧分段與章節索引 =====
-      function isChapterBoundary(line) {
-        const s = line.trim();
+      function isChapterBoundary(line, prevBlank = false, nextBlank = false) {
+        const s = (line || '').trim();
         if (!s) return false;
-        if (/^[-=*─—~]{3,}$/.test(s)) return true;
-        if (/^#{1,3}\s+/.test(s)) return true;
-        if (
-          /^(第[一二三四五六七八九十百千零〇\d]+[章回節卷部幕篇集]|楔子|序章|尾聲|番外)(?:[\s　:：\-—－·、]|$)/.test(s) ||
-          /^(chapter|part|prologue|epilogue|interlude)\s*\d*(?:[\s:：\-—·]|$)/i.test(s)
-        ) {
+
+        // 分隔線
+        if (/^[-=*─—~·•]{3,}$/.test(s)) return true;
+        // Markdown 標題
+        if (/^#{1,4}\s+/.test(s) && s.length <= 60) return true;
+
+        // 長行或以一般句末標點/右引號結尾者，通常是內文而非章節標題（避免誤判對話或敘述）
+        if (s.length > 42) return false;
+        if (/[。，、；！？!?,;。」』”’"\)]$/.test(s)) {
+          // 允許「（一）」「【第一章】」這類成對括號結尾
+          const isBracketed = /^(?:[（(【《「『].+[）)】》」』])$/.test(s);
+          if (!isBracketed) return false;
+        }
+
+        // 常見中文章節格式
+        if (/^(?:[【《\[（(]\s*)?(?:第[一二三四五六七八九十百千零〇\d]+[章回節卷部幕篇集話]|楔子|序章|序言|前言|導讀|引子|尾聲|後記|跋|結語|番外篇?|卷[一二三四五六七八九十百千零〇\d]+)(?:[\s　:：\-—－·、】》\]）)]|$)/.test(s)) {
           return true;
         }
+
+        // 常見英文章節格式
+        if (/^(?:chapter|part|book|volume|vol\.?|section|act|scene|prologue|epilogue|interlude|preface|introduction|afterword)\s*(?:[ivxlcdm]+|\d+)?(?:[\s:：\-—·.]|$)/i.test(s)) {
+          return true;
+        }
+
+        // 純數字或中文數字短標題（前後有空行時才判斷，避免誤判內文清單）
+        if (prevBlank && nextBlank && s.length <= 24) {
+          if (/^(?:\d{1,4}|[一二三四五六七八九十百千]{1,4})(?:[\s　.、:：\-—]+.*)?$/.test(s)) {
+            return true;
+          }
+          if (/^[（(][一二三四五六七八九十百千\d]+[）)]/.test(s)) {
+            return true;
+          }
+        }
+
         return false;
       }
 
@@ -1530,16 +1688,163 @@
         return result;
       }
 
+
+      // ===== 純前端語意自動章節（中英文加強版）=====
+      const ZH_STOPWORDS = new Set([
+        '的','了','在','是','我','有','和','就','不','人','都','一','一個','上','也','很','到','說','要','去','你',
+        '會','著','沒有','看','好','自己','這','那','些','裡','們','來','他','她','它','之','而','與','及','或','但',
+        '如果','因為','所以','雖然','但是','然後','而且','還是','已經','正在','可以','不能','需要','這個','那個',
+        '什麼','怎麼','為什麼','這裡','那裡','起來','出來','進去','下去','過來','回去','只是','還是','就是','不是'
+      ]);
+
+      const EN_STOPWORDS = new Set([
+        'the','be','to','of','and','a','in','that','have','i','it','for','not','on','with','he','as','you','do','at',
+        'this','but','his','by','from','they','we','say','her','she','or','an','will','my','one','all','would','there',
+        'their','what','so','up','out','if','about','who','get','which','go','me','when','make','can','like','time',
+        'no','just','him','know','take','into','your','good','some','could','them','see','other','than','then','now',
+        'only','come','its','over','think','also','back','after','use','two','how','our','work','first','well','way',
+        'even','new','want','because','any','these','give','most','was','were','had','has','been','are','is','said'
+      ]);
+
+      const ZH_TRANSITION_RE = /^(?:第二天|隔日|隔天|次日|翌日|幾天後|數日後|幾週後|幾個月後|數年後|多年後|許久之後|不知過了多久|與此同時|同時|此時此刻|另一邊|另一方面|回到|轉眼間|清晨|早晨|中午|傍晚|深夜|那天晚上|當晚|隨後|不久後|最終|最後|總結來說)/;
+      const EN_TRANSITION_RE = /^(?:the next (?:day|morning|evening|night)|meanwhile|later that (?:day|night|evening)|days later|weeks later|months later|years later|shortly after|soon after|at the same time|on the other hand|back (?:in|at|to)|eventually|finally|in the end|early the next morning|that evening|that night|the following (?:day|morning|week|year))/i;
+
+      function tokenizeForSemantic(text) {
+        const s = (text || '').toLowerCase();
+        const tokens = [];
+        // 英文單字 (>= 3 字母)
+        const enWords = s.match(/[a-z]{3,}/g) || [];
+        for (const w of enWords) {
+          if (!EN_STOPWORDS.has(w)) tokens.push(w);
+        }
+        // 中文連續字元：切出 2 字詞（bigram）作為簡易詞彙特徵
+        const zhRuns = s.match(/[\u4e00-\u9fff]{2,}/g) || [];
+        for (const run of zhRuns) {
+          for (let i = 0; i < run.length - 1; i++) {
+            const bi = run.slice(i, i + 2);
+            if (!ZH_STOPWORDS.has(bi)) tokens.push(bi);
+          }
+        }
+        return tokens;
+      }
+
+      function jaccardSimilarity(setA, setB) {
+        if (!setA.size || !setB.size) return 0;
+        let inter = 0;
+        for (const item of setA) {
+          if (setB.has(item)) inter += 1;
+        }
+        const union = setA.size + setB.size - inter;
+        return union ? inter / union : 0;
+      }
+
+      function isDialogueStart(text) {
+        const s = (text || '').trim();
+        return /^[「『“"'—–]/.test(s);
+      }
+
+      function hasTransitionCue(text) {
+        const s = (text || '').trim();
+        return ZH_TRANSITION_RE.test(s) || EN_TRANSITION_RE.test(s);
+      }
+
+      function extractTopKeywords(text, limit = 3) {
+        const freq = new Map();
+        const tokens = tokenizeForSemantic(text);
+        for (const tok of tokens) {
+          freq.set(tok, (freq.get(tok) || 0) + 1);
+        }
+        const ranked = Array.from(freq.entries())
+          .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)
+          .map(e => e[0]);
+
+        const picked = [];
+        for (const w of ranked) {
+          // 避免中文重疊 bigram（例如同時選出「契約」「約書」）
+          if (picked.some(p => p.includes(w) || w.includes(p))) continue;
+          picked.push(w);
+          if (picked.length >= limit) break;
+        }
+        return picked;
+      }
+
+      function extractFirstSentenceSnippet(raw) {
+        const cleaned = (raw || '').replace(/\s+/g, ' ').trim();
+        const firstSentence = cleaned.split(/[。！？!?；;]/)[0] || cleaned;
+        const trimmed = firstSentence.trim();
+        if (trimmed.length <= 16) return trimmed;
+        return trimmed.slice(0, 16) + '…';
+      }
+
+      function buildSemanticAutoChapters(paragraphs) {
+        const n = paragraphs.length;
+        let baseStep = 4;
+        if (n >= 80) baseStep = 10;
+        else if (n >= 40) baseStep = 8;
+        else if (n >= 20) baseStep = 5;
+
+        const minGap = Math.max(2, baseStep - 2);
+        const tokenSets = paragraphs.map(p => new Set(tokenizeForSemantic(p.text)));
+
+        // 為每個段落計算「適合當作章節開頭」的分數
+        const candidates = [];
+        for (let i = 1; i < n; i++) {
+          const text = paragraphs[i].text || '';
+          const sim = jaccardSimilarity(tokenSets[i - 1], tokenSets[i]);
+          let score = (1 - sim) * 1.2; // 主題詞彙重疊度越低，越可能是新主題
+          if (hasTransitionCue(text)) score += 1.5; // 中英文時間／場景轉場詞加分
+          if (isDialogueStart(text)) score -= 0.9; // 盡量避開對話開頭硬切
+          candidates.push({ index: i, score });
+        }
+
+        // 依 baseStep 進行滑動視窗選點：在理想區間內挑語意轉折分數最高的一段
+        const breaks = [0];
+        let cursor = 0;
+        while (cursor + baseStep < n) {
+          const winStart = Math.min(n - 1, cursor + minGap);
+          const winEnd = Math.min(n - 1, cursor + baseStep + 2);
+          let bestIdx = cursor + baseStep;
+          let bestScore = -999;
+          for (let j = winStart; j <= winEnd; j++) {
+            const c = candidates[j - 1];
+            if (c && c.score > bestScore) {
+              bestScore = c.score;
+              bestIdx = c.index;
+            }
+          }
+          breaks.push(bestIdx);
+          cursor = bestIdx;
+        }
+
+        // 產生帶有「核心關鍵詞」或「首句摘要」的目錄標題
+        return breaks.map((startIdx, k) => {
+          const endIdx = (k + 1 < breaks.length) ? breaks[k + 1] : n;
+          const blockText = paragraphs.slice(startIdx, endIdx).map(p => p.text || '').join('\n');
+          const keywords = extractTopKeywords(blockText, 3);
+          const summary = keywords.length >= 2
+            ? keywords.join(' · ')
+            : extractFirstSentenceSnippet(paragraphs[startIdx].text);
+          return {
+            index: startIdx,
+            title: state.uiLang === 'zh-TW'
+              ? `段落 ${startIdx + 1}：${summary}`
+              : `Sec ${startIdx + 1}: ${summary}`,
+            isAuto: true
+          };
+        });
+      }
+
       function splitTextIntoParagraphs(text) {
         if (!text || !text.trim()) {
           state.chapters = [];
           return [];
         }
         const target = Math.max(200, Math.min(1200, Number(state.chunkTarget) || 600));
-        const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
+        const rawLines = text.split(/\r?\n/);
         const paragraphs = [];
         const chapters = [];
         let currentSection = [];
+        let lastWasSeparator = false;
 
         const flushSection = () => {
           if (!currentSection.length) return;
@@ -1547,25 +1852,48 @@
           currentSection = [];
         };
 
-        for (const line of lines) {
-          if (isChapterBoundary(line)) {
-            flushSection();
-            if (!/^[-=*─—~]{3,}$/.test(line)) {
-              const idx = paragraphs.length;
-              paragraphs.push({ text: line, isChapter: true });
-              chapters.push({ index: idx, title: line.replace(/^#{1,3}\s+/, '') });
+        for (let i = 0; i < rawLines.length; i++) {
+          const line = rawLines[i].trim();
+          if (!line) continue;
+
+          const prevBlank = i === 0 || !rawLines[i - 1].trim();
+          const nextBlank = i === rawLines.length - 1 || !rawLines[i + 1].trim();
+
+          if (isChapterBoundary(line, prevBlank, nextBlank)) {
+            const isSep = /^[-=*─—~·•]{3,}$/.test(line);
+            if (isSep) {
+              if (!lastWasSeparator) {
+                flushSection();
+                lastWasSeparator = true;
+              }
+            } else {
+              flushSection();
+              const cleanTitle = line.replace(/^#{1,4}\s+/, '').trim();
+              if (cleanTitle) {
+                const idx = paragraphs.length;
+                paragraphs.push({ text: line, isChapter: true });
+                chapters.push({ index: idx, title: cleanTitle });
+              }
+              lastWasSeparator = false;
             }
           } else {
             currentSection.push(line);
+            lastWasSeparator = false;
           }
         }
 
         flushSection();
+
+        // 若沒有偵測到任何章節，且文章超過一定長度（>= 6 段），使用純前端語意補強（中英文雙語）自動切分與摘要
+        if (chapters.length === 0 && paragraphs.length >= 6) {
+          chapters.push(...buildSemanticAutoChapters(paragraphs));
+        }
+
         state.chapters = chapters;
         return paragraphs;
       }
 
-      // ===== 顯示什麼就讀什麼 =====
+            // ===== 顯示什麼就讀什麼 =====
       function getParagraphText(idx) {
         const item = state.paragraphs[idx];
         if (!item) return '';
@@ -1635,7 +1963,23 @@
             div.appendChild(transDiv);
           }
 
-          div.addEventListener('click', () => {
+          div.addEventListener('click', async (ev) => {
+            const transEl = div.querySelector('.paragraph-translation');
+            if (transEl && transEl.dataset.failed === '1' && (ev.target === transEl || transEl.contains(ev.target))) {
+              ev.stopPropagation();
+              transEl.textContent = '重試翻譯中...';
+              delete transEl.dataset.failed;
+              try {
+                const translated = await freeTranslate(text.trim(), 'zh-TW');
+                transEl.textContent = translated;
+                transEl.dataset.done = '1';
+                saveCurrentBookToShelf();
+              } catch (_) {
+                transEl.textContent = '（翻譯失敗，點此重試）';
+                transEl.dataset.failed = '1';
+              }
+              return;
+            }
             state.currentIndex = idx;
             saveState();
             updateHighlightAndScroll(true);
@@ -1651,6 +1995,7 @@
         if (!state.chapters.length) return '';
         let cur = '';
         for (const ch of state.chapters) {
+          if (ch.isAuto) continue;
           if (ch.index <= state.currentIndex) cur = ch.title;
           else break;
         }
@@ -1953,8 +2298,8 @@
       }
 
       function pauseReading() { isPlaying = false; stopSpeechOnly(); updatePlayButtonUI(); saveState(); }
-      function showEditor() { pauseReading(); novelInput.value = state.rawText; readerView.classList.remove('active'); editorView.classList.add('active'); }
-      function showReader() { editorView.classList.remove('active'); readerView.classList.add('active'); }
+      function showEditor(clearInput = false) { pauseReading(); novelInput.value = clearInput ? '' : state.rawText; readerView.classList.remove('active'); editorView.classList.add('active'); document.body.classList.add('is-editing'); $('btn-toggle-edit').textContent = t().toggleBack; }
+      function showReader() { editorView.classList.remove('active'); readerView.classList.add('active'); document.body.classList.remove('is-editing'); $('btn-toggle-edit').textContent = t().toggleEdit; }
 
       function openSettings() {
         populateVoices();
@@ -1974,9 +2319,13 @@
         applyThemeAndBackground();
         fontOptions.forEach(btn => btn.classList.toggle('selected', btn.dataset.size === state.fontSize));
         bgColorSwatches.forEach(btn => btn.classList.toggle('selected', btn.dataset.bg === state.bgColor));
+        customBgColorInput.value = state.customBgHex;
+        customBgColorInput.classList.toggle('selected', state.bgColor === 'custom');
         const isGemini = state.engine === 'gemini';
         geminiBox.classList.toggle('active', isGemini);
         browserVoiceGroup.style.display = isGemini ? 'none' : 'flex';
+        const geminiModelGroup = $('gemini-model-group');
+        if (geminiModelGroup) geminiModelGroup.style.display = isGemini ? 'flex' : 'none';
         advancedBox.classList.toggle('open', advancedOpen);
         applyLanguageUI();
       }
@@ -2110,6 +2459,10 @@
             const rawJson = await file.text();
             const parsed = JSON.parse(rawJson);
             novelFileInput.value = '';
+            if (parsed && parsed.type === 'easyreader_bookshelf' && Array.isArray(parsed.books)) {
+              await importBookshelfMerge(parsed.books);
+              return;
+            }
             if (parsed && parsed.type === 'easyreader_bilingual' && parsed.rawText) {
               translationCache.clear();
               let restoredCount = 0;
@@ -2149,8 +2502,22 @@
       $('btn-open-shelf').addEventListener('click', () => { renderShelfDrawer(); $('shelf-overlay').classList.add('open'); });
       $('btn-close-shelf').addEventListener('click', () => $('shelf-overlay').classList.remove('open'));
       $('shelf-overlay').addEventListener('click', (e) => { if (e.target === $('shelf-overlay')) $('shelf-overlay').classList.remove('open'); });
+      $('btn-shelf-add').addEventListener('click', () => {
+        $('shelf-overlay').classList.remove('open');
+        translationCache.clear();
+        currentBookId = '';
+        currentBookTitle = '';
+        state.chunkLocked = false;
+        showEditor(true);
+        novelInput.focus();
+      });
+      $('btn-shelf-export-all').addEventListener('click', exportBookshelfAsJson);
       $('btn-shelf-export-cur').addEventListener('click', exportCurrentBookAsJson);
-      $('btn-shelf-clear-all').addEventListener('click', async () => { await clearShelfBooks(); renderShelfDrawer(); });
+      $('btn-shelf-clear-all').addEventListener('click', async () => {
+        if (!confirm(t().shelfClearConfirm)) return;
+        await clearShelfBooks();
+        renderShelfDrawer();
+      });
       $('btn-export-json').addEventListener('click', exportCurrentBookAsJson);
       $('btn-open-chapters').addEventListener('click', openChapters);
       $('btn-close-chapters').addEventListener('click', closeChapters);
@@ -2195,8 +2562,10 @@
       $('btn-toggle-advanced').addEventListener('click', () => { advancedOpen = !advancedOpen; applySettingsUI(); });
 
       function closeSettings() { commitApiKeyFromInput(); settingsOverlay.classList.remove('open'); }
-      $('btn-close-settings').addEventListener('click', closeSettings);
       settingsOverlay.addEventListener('click', (e) => { if (e.target === settingsOverlay) closeSettings(); });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && settingsOverlay.classList.contains('open')) closeSettings();
+      });
 
       uiLangSelect.addEventListener('change', () => {
         state.uiLang = uiLangSelect.value === 'zh-TW' ? 'zh-TW' : 'en';
@@ -2216,6 +2585,13 @@
       });
 
       engineSelect.addEventListener('change', () => { state.engine = engineSelect.value; clearAudioCache(); applySettingsUI(); saveState(); if (isPlaying) startSpeakingFromCurrent(); });
+      geminiApiKeyInput.addEventListener('input', () => {
+        const nextKey = geminiApiKeyInput.value.trim();
+        if (nextKey) {
+          state.geminiApiKey = nextKey;
+          saveState();
+        }
+      });
       geminiApiKeyInput.addEventListener('change', commitApiKeyFromInput);
       geminiModelSelect.addEventListener('change', () => { state.geminiModel = geminiModelSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
       geminiVoiceSelect.addEventListener('change', () => { state.geminiVoice = geminiVoiceSelect.value; clearAudioCache(); saveState(); if (isPlaying && state.engine === 'gemini') startSpeakingFromCurrent(); });
@@ -2262,6 +2638,18 @@
 
       fontOptions.forEach(btn => btn.addEventListener('click', () => { state.fontSize = btn.dataset.size; applySettingsUI(); saveState(); }));
       bgColorSwatches.forEach(btn => btn.addEventListener('click', () => { state.bgColor = btn.dataset.bg; applySettingsUI(); saveState(); }));
+      customBgColorInput.addEventListener('input', () => {
+        state.customBgHex = customBgColorInput.value;
+        state.bgColor = 'custom';
+        applySettingsUI();
+        saveState();
+      });
+      customBgColorInput.addEventListener('change', () => {
+        state.customBgHex = customBgColorInput.value;
+        state.bgColor = 'custom';
+        applySettingsUI();
+        saveState();
+      });
       voiceSelect.addEventListener('change', () => { state.voiceURI = voiceSelect.value; saveState(); if (isPlaying && state.engine === 'browser') startSpeakingFromCurrent(); });
 
       bgImageInput.addEventListener('change', (e) => {
